@@ -113,6 +113,7 @@ public class SQSettings
 	{
 	}
 
+#if UNITY_IOS && !UNITY_EDITOR
 	[DllImport("__Internal")]
 	private static extern string getBundleIdentifier();
 
@@ -121,6 +122,8 @@ public class SQSettings
 
 	[DllImport("__Internal")]
 	private static extern string getCFBundleShortVersion();
+
+#endif
 
 	private static string getJsonPath(string filePath)
 	{

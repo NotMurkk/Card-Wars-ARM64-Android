@@ -15,6 +15,31 @@ public static class ThorBuild
     [MenuItem("Tools/Thor/Validate card bindings")]
     public static void ValidateCards()
     {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+            throw new BuildFailedException("Exit play mode before validating cards.");
+        // The play predicates read the global decks. Use an empty match and restore editor state.
+        var field = typeof(GameState).GetField("instance", BindingFlags.NonPublic | BindingFlags.Static);
+        var saved = field.GetValue(null);
+        var manager = QuestConditionManager.Instance;
+        var stats = manager.currentStats;
+        try
+        {
+            field.SetValue(null, new GameState());
+            manager.currentStats = new QuestStats();
+            var deck = new Deck();
+            GameState.Instance.SetDecks(deck, new Deck());
+            GameState.Instance.SetMagicPoints(PlayerType.User, 10);
+            ValidateTables(deck);
+        }
+        finally
+        {
+            field.SetValue(null, saved);
+            manager.currentStats = stats;
+        }
+    }
+
+    private static void ValidateTables(Deck deck)
+    {
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var scripts = new HashSet<Type>();
         var problems = new List<string>();
@@ -31,9 +56,15 @@ public static class ThorBuild
                 try
                 {
                     var type = typeof(CardScript).Assembly.GetType(binding, true);
-                    if (type.IsAbstract || !typeof(CardScript).IsAssignableFrom(type) ||
-                        !(Activator.CreateInstance(type) is CardScript))
-                        throw new InvalidOperationException("Not a concrete card script");
+                    CardForm card = category == "Creatures" ? (CardForm)new CreatureCard() :
+                        category == "Spells" ? (CardForm)new SpellCard() : new BuildingCard();
+                    card.ID = id;
+                    card.ScriptName = binding;
+                    card.Cost = int.Parse((string)row["Cost"]);
+                    card.Faction = (Faction)Enum.Parse(typeof(Faction),(string)row["Faction"],true);
+                    card.Rarity = int.Parse((string)row["Rarity"]);
+                    if (card.InstanceScript()?.GetType() != type)
+                        throw new InvalidOperationException("Runtime resolved the wrong card script");
                     var can = type.GetMethod("CanPlay",flags);
                     var cost = type.GetMethod("DetermineCost",flags);
                     if (can == null || can.ReturnType != typeof(bool) ||
@@ -41,14 +72,45 @@ public static class ThorBuild
                         cost == null || cost.ReturnType != typeof(int) ||
                         !cost.GetParameters().Select(p=>p.ParameterType).SequenceEqual(new[]{typeof(PlayerType),typeof(CardForm)}))
                         throw new InvalidOperationException("Incompatible play or cost method");
+                    if (card.DetermineCost(PlayerType.User) < 0)
+                        throw new InvalidOperationException("Negative play cost");
+                    for (int lane=0; lane<4; ++lane) card.CanPlay(PlayerType.User,lane);
                     scripts.Add(type);
                 }
                 catch (Exception e) { problems.Add(id+" ("+binding+"): "+e.GetBaseException().Message); }
             }
         }
+        var leaders = new HashSet<string>(StringComparer.Ordinal);
+        var abilities = new HashSet<Type>();
+        var path = Path.Combine(Application.streamingAssetsPath,"Blueprints","db_Leaders.json");
+        foreach (var row in JsonReader.Deserialize<Dictionary<string, object>[]>(File.ReadAllText(path)))
+        {
+            string id = (string)row["ID"];
+            string binding = (string)row["ScriptName"];
+            if (!leaders.Add(id)) problems.Add("Duplicate leader: " + id);
+            try
+            {
+                var type = typeof(LeaderScript).Assembly.GetType(binding, true);
+                var form = new LeaderForm { ID = id, ScriptName = binding };
+                Faction faction;
+                LandscapeType land;
+                CardType kind;
+                if (Enum.TryParse((string)row["forFaction"],true,out faction)) form.forFaction = faction;
+                if (Enum.TryParse((string)row["forLandscape"],true,out land)) form.forLandscape = land;
+                if (Enum.TryParse((string)row["forCardType"],true,out kind)) form.forCardType = kind;
+                var leader = new LeaderItem(form);
+                deck.Leader = leader;
+                if (leader.InstanceScript()?.GetType() != type || !typeof(LeaderScript).IsAssignableFrom(type))
+                    throw new InvalidOperationException("Runtime resolved the wrong leader ability");
+                leader.CanPlay(PlayerType.User);
+                abilities.Add(type);
+            }
+            catch (Exception e) { problems.Add(id+" ("+binding+"): "+e.GetBaseException().Message); }
+        }
         if (problems.Count != 0) throw new BuildFailedException(string.Join("\n",problems));
-        if (ids.Count == 0) throw new BuildFailedException("No cards");
-        Debug.Log("THOR_CARD_CHECK: "+ids.Count+" cards, "+scripts.Count+" distinct scripts");
+        if (ids.Count == 0 || leaders.Count == 0) throw new BuildFailedException("Empty card or leader table");
+        UnityEngine.Debug.Log("THOR_CARD_CHECK: "+ids.Count+" cards, "+scripts.Count+" distinct scripts, "+
+            leaders.Count+" leaders, "+abilities.Count+" distinct abilities");
     }
 
     [MenuItem("Tools/Thor/Build Android ARM64")]
@@ -83,7 +145,7 @@ public static class ThorBuild
             });
             if (report.summary.result != BuildResult.Succeeded)
                 throw new BuildFailedException("Android build: "+report.summary.result);
-            Debug.Log("THOR_APK_READY: " + dest);
+            UnityEngine.Debug.Log("THOR_APK_READY: " + dest);
         }
         finally
         {

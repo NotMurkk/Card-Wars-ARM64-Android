@@ -1,6 +1,6 @@
 # Android on AYN Thor
 
-Use Unity 2022.3.62f3 with Android Build Support, SDK, NDK and OpenJDK. Open **Tools → Thor → Validate card bindings** to verify that each card resolves to a concrete effect class with a compatible play and cost method. This catches missing classes and broken bindings. It does not play through all effect combinations.
+Use Unity 2022.3.62f3 with Android Build Support, SDK, NDK and OpenJDK. Open **Tools → Thor → Validate card bindings** to create each card and leader script through the same factories used by the game. The check validates play and cost signatures, calculates costs using the table values and checks whether the game can query each leader's play condition. Battle effects, drops and event rewards still require in-game testing.
 
 Switch to Android and choose **Tools → Thor → Build Android ARM64**. The build command writes `Build/CardWars-Thor.apk` unless the environment variable `THOR_APK` specifies a different output path. It uses a separate package, `io.notmurkk.cardwars.thor`, and leaves the standard game’s local data alone. Keep the same signing key when updating this package.
 
@@ -24,4 +24,6 @@ $android = 'C:\Program Files\Unity\Hub\Editor\2022.3.62f3\Editor\Data\PlaybackEn
 python Tools/Thor/rebuild-panel.py --javac "$android\OpenJDK\bin\javac.exe" --android-jar "$android\SDK\platforms\android-34\android.jar"
 ```
 
-Keep the card and effect tests separate from availability. A valid effect script does not guarantee a drop, unlock or event reward. No separate Kingdom database is included in these changes.
+## Scope
+
+These changes use the fork's existing cards, leader abilities, scenes and progression. There is no separate Kingdom database. The calendar repeats the existing seasonal schedules. October and December themes, the two seasonal chest windows and seven dated quests use the original data. Normal unlock requirements remain in place. Starting a battle no longer consumes stamina hearts. Combat HP still works.
