@@ -27,6 +27,8 @@ public class ScheduleData
 
 	private const string DATE_FORMAT = "dd/MM/yyyy";
 
+	internal int RecurringMonth { get; set; }
+
 	public string ID { get; private set; }
 
 	public int DayAvailableBits { get; private set; }
@@ -42,6 +44,7 @@ public class ScheduleData
 
 	public bool IsAvailable(long timeCurr)
 	{
+		if (RecurringMonth != 0) return new DateTime(timeCurr).Month == RecurringMonth;
 		if (PeriodsAvailable == null)
 		{
 			return true;

@@ -71,6 +71,8 @@ public class SideQuestData
 	{
 		get
 		{
+			if (AnnualEvents.Legacy(EventStartDate, EventEndDate))
+				return AnnualEvents.InSeason(EventStartDate, EventEndDate, TFUtils.ServerTime);
 			return !EventStartDate.HasValue || TFUtils.ServerTime >= EventStartDate.Value;
 		}
 	}
@@ -79,6 +81,8 @@ public class SideQuestData
 	{
 		get
 		{
+			if (AnnualEvents.Legacy(EventStartDate, EventEndDate))
+				return !AnnualEvents.InSeason(EventStartDate, EventEndDate, TFUtils.ServerTime);
 			return EventEndDate.HasValue && TFUtils.ServerTime >= EventEndDate.Value;
 		}
 	}
@@ -197,12 +201,12 @@ public class SideQuestData
 		text3 = TFUtils.LoadString(dict, "StartDate", string.Empty);
 		if (!string.IsNullOrEmpty(text3))
 		{
-			EventStartDate = DateTime.Parse(text3);
+			EventStartDate = DateTime.Parse(text3, System.Globalization.CultureInfo.InvariantCulture);
 		}
 		text3 = TFUtils.LoadString(dict, "EndDate", string.Empty);
 		if (!string.IsNullOrEmpty(text3))
 		{
-			EventEndDate = DateTime.Parse(text3);
+			EventEndDate = DateTime.Parse(text3, System.Globalization.CultureInfo.InvariantCulture);
 		}
 	}
 

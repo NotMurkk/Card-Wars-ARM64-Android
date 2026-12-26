@@ -176,6 +176,7 @@ public class ScheduleDataManager : ILoadable
 			{
 				item = new ScheduleData(itemID);
 			}
+			item.RecurringMonth = AnnualEvents.Month(category, startDate);
 			if (!item.AddPeriod(startDate, endDate))
 			{
 				TFUtils.WarnLog("Invalid schedule data. Ignoring: " + itemID + "(" + category + ") - " + startDate + " -> " + endDate);

@@ -2787,12 +2787,7 @@ public class PlayerInfoScript : MonoBehaviour
 
 	public void StartMatch(QuestData qd, int staminaCost)
 	{
-		Stamina -= staminaCost;
-		LastTimestamp = TFUtils.ServerTime.ToString();
-		if (Stamina + staminaCost == Stamina_Max)
-		{
-			StaminaTimerController.GetInstance().Initiate(LastTimestamp);
-		}
+		// Preserve the save format, but never debit hearts or start a refill timer here.
 		GetQuestMatchStats(qd.QuestType).Attempts++;
 		SetCurrentQuest(qd);
 		LastPlayedQuest = qd;

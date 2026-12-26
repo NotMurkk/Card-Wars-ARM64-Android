@@ -46,7 +46,7 @@ public class RankManager : ILoadable
 			r.DeckMaxSize = TFUtils.LoadInt(rk, "DeckMaxSize", 0);
 			r.PVPSearchCostCoins = TFUtils.LoadInt(rk, "PvP_Search_Coins", 0);
 			r.PVPSearchCostGems = TFUtils.LoadInt(rk, "PvP_Search_Gems", 0);
-			r.PVPParticipationCost = TFUtils.LoadInt(rk, "PvP_Entry", 0);
+			r.PVPParticipationCost = 0;
 			ranks.Add(ix, r);
 			if (LoadingManager.ShouldYield())
 			{

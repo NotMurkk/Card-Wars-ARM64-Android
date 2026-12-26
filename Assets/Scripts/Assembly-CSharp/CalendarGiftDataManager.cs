@@ -123,7 +123,7 @@ public class CalendarGiftDataManager : ILoadable
 			return new TimeSpan(0, 0, 0, 0);
 		}
 		DateTime now = GetNow();
-		return new TimeSpan(new DateTime(now.Year, now.Month, 1, 11, 59, 59).AddMonths(1).AddDays(-1.0).Ticks - now.Ticks);
+		return new DateTime(now.Year, now.Month, 1).AddMonths(1) - now;
 	}
 
 	public ScheduleData GetActiveCalendar()

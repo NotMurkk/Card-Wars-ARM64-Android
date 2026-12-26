@@ -163,22 +163,8 @@ public class GachaManager : ILoadable
 			}
 			else
 			{
-				try
-				{
-					newScheme.start = DateTime.Parse(stime);
-				}
-				catch (FormatException)
-				{
-					throw;
-				}
-				try
-				{
-					newScheme.end = DateTime.Parse(etime);
-				}
-				catch (FormatException)
-				{
-					throw;
-				}
+				newScheme.start = AnnualEvents.ChestTime(stime);
+				newScheme.end = AnnualEvents.ChestTime(etime);
 			}
 			newScheme.isPremium = SQUtils.StringEqual("premium", TFUtils.LoadString(dict2, "ChestType", string.Empty).ToLower());
 			newScheme.coins = TFUtils.LoadInt(dict2, "Coins", 0);
@@ -245,7 +231,25 @@ public class GachaManager : ILoadable
 			return null;
 		}
 		DateTime now = TFUtils.ServerTime;
-		return schemes.Find((GachaScheme s) => forPremiumChest == s.isPremium && now >= s.start && now <= s.end);
+		// Explicit dates take priority. Replay only the latest window of each
+		// festival in later years, keeping rewards and displayed end time together.
+		var current = schemes.Find(s => s.isPremium == forPremiumChest &&
+			s.start != DateTime.MinValue && now >= s.start && now <= s.end);
+		if (current != null) return current;
+		foreach (var template in schemes)
+		{
+			if (template.isPremium != forPremiumChest || !AnnualEvents.IsFestival(template.party)
+				|| template.start.Year >= now.Year) continue;
+			if (schemes.Exists(s => s.party == template.party && s.isPremium == forPremiumChest
+				&& s.start > template.start && s.start.Year <= now.Year)) continue;
+			var start = AnnualEvents.Project(template.start, now.Year);
+			var end = template.end.AddYears(now.Year - template.start.Year);
+			if (now >= start && now < end)
+				return new GachaScheme { start = start, end = end, party = template.party,
+					isPremium = template.isPremium, coins = template.coins, gems = template.gems,
+					columns = template.columns };
+		}
+		return schemes.Find(s => s.isPremium == forPremiumChest && s.start == DateTime.MinValue);
 	}
 
 	private void RecalculateWeights(bool forPremiumChest)

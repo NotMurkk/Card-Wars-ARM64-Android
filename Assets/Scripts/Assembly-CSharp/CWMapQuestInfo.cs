@@ -76,7 +76,6 @@ public class CWMapQuestInfo : MonoBehaviour
 				break;
 			}
 		}
-		string text = currentQuest.StaminaCost.ToString();
 		UILabel[] componentsInChildren2 = GetComponentsInChildren<UILabel>(true);
 		UILabel[] array2 = componentsInChildren2;
 		foreach (UILabel uILabel in array2)
@@ -87,7 +86,7 @@ public class CWMapQuestInfo : MonoBehaviour
 			}
 			if (uILabel.name == "Stamina")
 			{
-				uILabel.text = text;
+				uILabel.text = string.Empty;
 			}
 			if (uILabel.name == "QuestInfo")
 			{

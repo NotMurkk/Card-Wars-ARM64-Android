@@ -301,6 +301,23 @@ public class SideQuestManager : ILoadable
 					continue;
 				}
 				hashSet.Add(sideQuestData.iQuestID);
+				// Never mark a dormant annual quest as failed merely by opening the map.
+				if (AnnualEvents.Legacy(sideQuestData.EventStartDate, sideQuestData.EventEndDate))
+				{
+					var saved = instance.GetSideQuestState(sideQuestData);
+					if (saved != SideQuestProgress.SideQuestState.Complete &&
+					    saved != SideQuestProgress.SideQuestState.Accomplished)
+					{
+						if (!sideQuestData.IsEventStarted)
+						{
+							sideQuestData.IsPlayable = false;
+							continue;
+						}
+						if (saved == SideQuestProgress.SideQuestState.Failed ||
+						    saved == SideQuestProgress.SideQuestState.Expired)
+							ResetSideQuest(sideQuestData);
+					}
+				}
 				bool flag = true;
 				bool flag2 = false;
 				if (sideQuestData.PrerequisiteMapQuestID.HasValue)

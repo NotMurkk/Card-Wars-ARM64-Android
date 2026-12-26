@@ -83,6 +83,9 @@ public class CWPlayerHandsController : MonoBehaviour
 		GameInstance = GameState.Instance;
 		panelMgrBattle = PanelManagerBattle.GetInstance();
 		phaseMgr = BattlePhaseManager.GetInstance();
+#if UNITY_ANDROID && !UNITY_EDITOR
+		if (GetComponent<ThorHand>() == null) gameObject.AddComponent<ThorHand>();
+#endif
 	}
 
 	public void HandStart()

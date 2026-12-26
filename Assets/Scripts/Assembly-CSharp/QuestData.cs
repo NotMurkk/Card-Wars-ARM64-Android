@@ -174,7 +174,7 @@ public class QuestData
 		MaxXP = TFUtils.LoadInt(dict, "MaxXP", 0);
 		StaminaAwarded = TFUtils.LoadInt(dict, "StaminaAwarded", 0);
 		LeaderAwarded = TFUtils.LoadString(dict, "LeaderAwarded");
-		StaminaCost = TFUtils.LoadInt(dict, "Stamina", 0);
+		StaminaCost = 0; // Entry is free. Combat stats remain unchanged.
 		MinCoins = TFUtils.LoadInt(dict, "MinCoins", 0);
 		MaxCoins = TFUtils.LoadInt(dict, "MaxCoins", 0);
 		LevelPrefab = TFUtils.LoadString(dict, "LevelPrefab");

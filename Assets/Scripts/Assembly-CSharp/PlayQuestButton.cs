@@ -100,7 +100,7 @@ public class PlayQuestButton : AsyncData<string>
 			if (dictionary != null)
 			{
 				mLastMPData.mCards = (string[])dictionary["cards"];
-				HeartAnimation();
+				StartFreeBattle();
 			}
 		}
 		else if ((bool)FailedToGetDeck)
@@ -141,10 +141,24 @@ public class PlayQuestButton : AsyncData<string>
 		}
 		if (!GlobalFlags.Instance.InMPMode)
 		{
-			HeartAnimation();
+			StartFreeBattle();
 		}
 		component.audioClip = cwQuestLoad.okSound;
 		GlobalFlags.Instance.enableMapDrag = true;
+	}
+
+	private void StartFreeBattle()
+	{
+		// There is no last heart to fire the old tween callback.
+		if (heartTweenDoneEvents == null) return;
+		if (heart != null) heart.SetActive(false);
+		if (collidersToDisable != null)
+			foreach (Collider c in collidersToDisable)
+				if (c != null) c.enabled = false;
+		Collider button = GetComponent<Collider>();
+		if (button != null) button.enabled = false;
+		if (blinkTween != null) blinkTween.enabled = false;
+		heartTweenDoneEvents.SendMessage("OnClick", SendMessageOptions.DontRequireReceiver);
 	}
 
 	private void HeartAnimation()
