@@ -65,7 +65,11 @@ public sealed partial class ThorHand
         {
             int sig = (surfaceVersion * 31 + topOrder) * 31 + (selected ? target + 1 : 0);
             sig = sig * 31 + reader;
+            sig = sig * 31 + (padMode ? (padHints ? 2 : 1) : 0);
             sig = sig * 31 + ThorRewardPrompt.State;
+            // Ignore the animated hammer and disabled recipe buttons behind
+            // this notice. The lower screen is static until input changes.
+            if (ForgeNotice && !ThorRewardPrompt.Active) return sig * 31 + 73;
             sig = sig * 31 + legalLanes;
             if (!hand)
             {
@@ -137,6 +141,19 @@ public sealed partial class ThorHand
             return false;
         if (it.group == Group.Reward)
             return false;
+        if (padHints)
+        {
+            if (it.group == Group.Ring && it.widget.name == "TapToAttack")
+            {
+                var ring = CWBattleSequenceController.GetInstance();
+                if (ring && ring.tapToAttack == it.widget) return false;
+            }
+            if (it.group == Group.Landscape && landManager && landFocus >= 0 &&
+                (it.widget.name == "PlaceLabel_Sprite" || it.widget.name == "PlaceLabel_Label1" || it.widget.name == "Label_BG1"))
+                return false;
+            if (it.group == Group.TurnOrder && (it.widget.name == "BottleSpin_Label" ||
+                it.widget.name == "BottleSpin_Sprite" || it.widget.name == "TapTheScreen")) return false;
+        }
         return true;
     }
 

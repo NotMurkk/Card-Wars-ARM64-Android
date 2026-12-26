@@ -133,7 +133,7 @@ public sealed partial class ThorHand
 
     static readonly Color ink = new Color(.094f, .045f, .031f, 1);
     static readonly Color parchment = new Color(1f, .91f, .63f, 1);
-    void Letter(string label, Rect bounds, bool gold = false)
+    void Letter(string label, Rect bounds, bool gold = false, bool plainInk = false)
     {
         if (!menuFont || !menuFont.material || string.IsNullOrEmpty(label))
             return;
@@ -149,11 +149,11 @@ public sealed partial class ThorHand
         float scale = Mathf.Min(bounds.width / Mathf.Max(.01f, box.size.x), bounds.height / Mathf.Max(.01f, box.size.y));
         float stroke = Mathf.Clamp(bounds.height * .083f, 2.5f, 4.5f);
         GL.Begin(GL.QUADS);
-        for (int pass = 0; pass < 10; pass++)
+        for (int pass = plainInk ? 9 : 0; pass < 10; pass++)
         {
             bool face = pass == 9;
             var offset = pass == 0 ? new Vector2(1, stroke * 1.55f) : face ? Vector2.zero : new Vector2(Mathf.Cos(pass * .7853982f), Mathf.Sin(pass * .7853982f)) * stroke;
-            GL.Color(face ? (gold ? parchment : Color.white) : ink);
+            GL.Color(face && !plainInk ? (gold ? parchment : Color.white) : ink);
             for (int k = 0; k < verts.size; k++)
             {
                 Vector3 v = (verts.buffer[k] - box.center) * scale;

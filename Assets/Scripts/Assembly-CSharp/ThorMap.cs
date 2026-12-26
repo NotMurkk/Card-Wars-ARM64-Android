@@ -326,6 +326,7 @@ public sealed partial class ThorHand
         {
             mapPending = null;
             mapFollow = MapFollow.Camera;
+            PadMode(true);
             if (pan is CWMapPan motion) motion.ResetMomentum();
             axis = Vector2.ClampMagnitude(axis, 1f);
             var movement = cam.transform.right * axis.x + cam.transform.up * axis.y;
@@ -366,7 +367,7 @@ public sealed partial class ThorHand
         if (!visible) return;
         // Only this tap may start the game's own quest selection coroutine.
         // It owns progress, moving the player, saving and opening quest setup.
-        bridge.CallStatic("tap", activity, pixel.x / 1920f, pixel.y / 1080f);
+        SendUpper(pixel);
         lockUntil = now + .45f;
         scanAt = now + .25f;
     }

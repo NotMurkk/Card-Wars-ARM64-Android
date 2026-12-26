@@ -28,6 +28,20 @@ public sealed partial class ThorHand
         return monitor && monitor.PopupActive;
     }
 
+    // The Forge page is already populated underneath its locked notice.
+    // Keep the original text, typewriter, and dismissal callback on the top display,
+    // and expose only the single acknowledgement on the touch display.
+    bool ForgeNotice => observedTutorial && observedTutorial.isActiveAndEnabled &&
+        observedTutorial.info != null && observedTutorial.info.Trigger == TutorialTrigger.CardCraftingLocked;
+
+    void DrawForgeNotice()
+    {
+        var box = ContinueBox();
+        Art("uiButtonGreen", box, true);
+        if (padHints) SetupHint(620, "A", "Continue", box.center.y, 232);
+        else Letter("Continue", Around(box.center, 415, 73));
+    }
+
     bool TutorialInput(float now, int ev, bool confirm)
     {
         var popup = TutorialVisible() ? tutorialPopup : null;
@@ -52,6 +66,7 @@ public sealed partial class ThorHand
         // can fast-forward it and still perform its normal placement.
         bool card = info.Trigger == TutorialTrigger.CardTutorial;
         bool modal = card || info.UseInputEnabler;
+        if (ForgeNotice) confirm |= Input.GetKeyDown(KeyCode.JoystickButton1);
         bool press = modal ? ConsumePresses(ev, confirm) : confirm || (ev >> 24) == 1;
         if (!press || now < lockUntil || UICamera.InputLocked || UICamera.inputHasFocus ||
             Input.touchCount != 0 || Input.GetMouseButtonDown(0)) return modal;

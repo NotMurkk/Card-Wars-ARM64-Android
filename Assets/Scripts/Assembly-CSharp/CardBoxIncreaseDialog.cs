@@ -32,8 +32,17 @@ public class CardBoxIncreaseDialog : MonoBehaviour
 
 	private CardBoxTier CurrentTier;
 
-	private void Awake()
+	private int displayedCapacity;
+	private bool purchasing;
+	private int purchaseFrame = -1;
+
+	private static CardBoxTier AvailableTier(int capacity)
 	{
+		var manager = CardBoxManager.Instance;
+		var tier = manager.GetTier(capacity);
+		if (tier == null || tier.Gain <= 0 || (long)capacity + tier.Gain > manager.MaxBoxCapacity)
+			return null;
+		return tier;
 	}
 
 	private void OnEnable()
@@ -44,8 +53,10 @@ public class CardBoxIncreaseDialog : MonoBehaviour
 	private void UpdateDialogInfo()
 	{
 		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
-		CurrentTier = CardBoxManager.Instance.GetTier(instance.MaxInventory);
-		if (CurrentTier != null && instance.MaxInventory + CurrentTier.Gain <= CardBoxManager.Instance.MaxBoxCapacity)
+		if (!instance) return;
+		displayedCapacity = instance.MaxInventory;
+		CurrentTier = AvailableTier(displayedCapacity);
+		if (CurrentTier != null)
 		{
 			if (PurchasePromptLabel != null)
 			{
@@ -53,7 +64,7 @@ public class CardBoxIncreaseDialog : MonoBehaviour
 			}
 			if (CurrentBoxSizeLabel != null)
 			{
-				CurrentBoxSizeLabel.text = instance.MaxInventory.ToString();
+				CurrentBoxSizeLabel.text = displayedCapacity.ToString();
 			}
 			if (CoinPriceLabel != null)
 			{
@@ -121,45 +132,65 @@ public class CardBoxIncreaseDialog : MonoBehaviour
 
 	private void OnClickGems()
 	{
-		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
-		if (instance.Gems >= CurrentTier.GemPrice)
-		{
-			CWUpdatePlayerStats instance2 = CWUpdatePlayerStats.GetInstance();
-			if (instance2 != null)
-			{
-				instance2.holdUpdateFlag = false;
-			}
-			instance.Gems -= CurrentTier.GemPrice;
-			instance.MaxInventory += CurrentTier.Gain;
-			instance.Save();
-			Singleton<AnalyticsManager>.Instance.LogBoxSpacePurchase();
-			DisplayMessage(true, GameCurrency.Gems);
-		}
-		else
-		{
-			DisplayMessage(false, GameCurrency.Gems);
-		}
+		Purchase(GameCurrency.Gems);
 	}
 
 	private void OnClickCoins()
 	{
-		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
-		if (instance.Coins >= CurrentTier.CoinPrice)
+		Purchase(GameCurrency.Coins);
+	}
+
+	private bool ReceiptVisible()
+	{
+		return PoupShowButtonTween && PoupShowButtonTween.tweenTarget &&
+			PoupShowButtonTween.tweenTarget.activeInHierarchy;
+	}
+
+	private void Purchase(GameCurrency currency)
+	{
+		// Native touch and controller activation both arrive here. The receipt
+		// calls UpdateDialogInfo before its tween actually hides PopupMessage.
+		if (!isActiveAndEnabled || !PurchasePanel || !PurchasePanel.activeInHierarchy ||
+			purchasing || purchaseFrame == Time.frameCount || ReceiptVisible()) return;
+
+		purchaseFrame = Time.frameCount;
+		var player = PlayerInfoScript.GetInstance();
+		if (!player) return;
+		int capacity = player.MaxInventory;
+		var tier = AvailableTier(capacity);
+		if (tier == null || capacity != displayedCapacity || tier != CurrentTier)
 		{
-			CWUpdatePlayerStats instance2 = CWUpdatePlayerStats.GetInstance();
-			if (instance2 != null)
-			{
-				instance2.holdUpdateFlag = false;
-			}
-			instance.Coins -= CurrentTier.CoinPrice;
-			instance.MaxInventory += CurrentTier.Gain;
-			instance.Save();
-			Singleton<AnalyticsManager>.Instance.LogBoxSpacePurchase();
-			DisplayMessage(true, GameCurrency.Coins);
+			// Refresh the quote. Never apply a different price to this click.
+			UpdateDialogInfo();
+			return;
 		}
-		else
+
+		bool gems = currency == GameCurrency.Gems;
+		int price = gems ? tier.GemPrice : tier.CoinPrice;
+		if (price <= 0) return;
+
+		purchasing = true;
+		try
 		{
-			DisplayMessage(false, GameCurrency.Coins);
+			if ((gems ? player.Gems : player.Coins) < price)
+			{
+				DisplayMessage(false, currency);
+				return;
+			}
+			var stats = CWUpdatePlayerStats.GetInstance();
+			if (stats) stats.holdUpdateFlag = false;
+			if (gems) player.Gems -= price;
+			else player.Coins -= price;
+			player.MaxInventory = capacity + tier.Gain;
+			player.Save();
+			Singleton<AnalyticsManager>.Instance.LogBoxSpacePurchase();
+			DisplayMessage(true, currency);
+		}
+		finally
+		{
+			// Without a receipt tween there is no completion callback.
+			purchasing = false;
+			if (isActiveAndEnabled && !ReceiptVisible()) UpdateDialogInfo();
 		}
 	}
 

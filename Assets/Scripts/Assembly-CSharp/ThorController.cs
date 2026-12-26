@@ -8,7 +8,13 @@ public sealed partial class ThorHand
     {
         if (UICamera.InputLocked || Time.unscaledTime < lockUntil)
             return;
+        ForgetGridItem();
+        ForgetFocus();
+        focusQuestPlay = false;
+        requestHandFocus = false;
         if (MapMove(d, shoulder))
+            return;
+        if (PagingBusy || MoveDungeon(d, shoulder))
             return;
         if (!hand && shoulder && PageCollection(d))
             return;
@@ -68,11 +74,7 @@ public sealed partial class ThorHand
             if (i == focus || !Enabled(keys[i].col))
                 continue;
             Vector2 v = Navigation(keys[i]) - from;
-            float axis = Mathf.Abs(d) == 1 ? v.x : v.y;
-            float across = Mathf.Abs(d) == 1 ? v.y : v.x;
-            if (axis * Mathf.Sign(d) < 12)
-                continue;
-            float score = Mathf.Abs(axis) + Mathf.Abs(across) * 2;
+            float score = ThorNavigation.DirectionCost(v.x, v.y, d);
             if (score < best)
             {
                 best = score;
@@ -82,7 +84,7 @@ public sealed partial class ThorHand
 
         if (!hand && !shoulder && Mathf.Abs(d) == 1 && next < 0 && keys[focus].group == Group.Top && keys[focus].col && UpperCell(keys[focus].col) && PageCollection(d))
             return;
-        focus = next < 0 ? (focus + keys.Count + (d > 0 ? 1 : -1)) % keys.Count : next;
+        focus = next < 0 ? ThorNavigation.Wrap(focus, d, keys.Count) : next;
         if (!Enabled(keys[focus].col))
             return;
         if (hover)
@@ -99,17 +101,20 @@ public sealed partial class ThorHand
 
     void Controller(float now, bool confirm)
     {
-        if (hand && topOrder == 1 && !selected && now > lockUntil)
+        if (hand && topOrder <= 1 && !selected && now > lockUntil)
         {
             // Use the same active upper-screen controls and tutorial gates as touch.
             bool pause = Input.GetKeyDown(KeyCode.JoystickButton7) || Input.GetKeyDown(KeyCode.JoystickButton10) || Input.GetKeyDown(KeyCode.Menu);
-            if (Input.GetKeyDown(KeyCode.JoystickButton2))
+            if (topOrder == 1 && Input.GetKeyDown(KeyCode.JoystickButton2))
             {
-                FocusFloop();
+                if (OnHandCard(focus))
+                    Choose(focus, true);
+                else
+                    FocusFloop();
                 return;
             }
 
-            bool leader = Input.GetKeyDown(KeyCode.JoystickButton3);
+            bool leader = topOrder == 1 && Input.GetKeyDown(KeyCode.JoystickButton3);
             if (pause || leader)
             {
                 var origin = GameObject.Find(leader ? "Q_8_PlayersInfo/Q_Player/Portrait" : "Battle UI Panel");
@@ -135,6 +140,7 @@ public sealed partial class ThorHand
                 var pos = Project(cam, col.bounds.center);
                 if (!InScreen(pos))
                     return;
+                var beforePanel = OnHandCard(focus) ? HandCard(keys[focus].col) : null;
                 var pauseAction = pause ? button.GetComponent<AndroidBackButton>() : null;
                 if (pauseAction && pauseAction.isActiveAndEnabled)
                 {
@@ -142,7 +148,13 @@ public sealed partial class ThorHand
                         return;
                 }
                 else
-                    bridge.CallStatic("tap", activity, pos.x / 1920, pos.y / 1080);
+                    SendUpper(pos);
+                if (beforePanel != null)
+                {
+                    overlayCard = beforePanel;
+                    overlayEntered = false;
+                    overlayDeadline = now + 1f;
+                }
                 lockUntil = now + .25f;
                 return;
             }
@@ -153,6 +165,8 @@ public sealed partial class ThorHand
             if (selected)
             {
                 Cancel();
+                scanAt = 0;
+                navigation.AfterAction();
                 return;
             }
 
@@ -163,6 +177,8 @@ public sealed partial class ThorHand
                 var c = keys[i].col;
                 if (BackKey(c) || c.GetComponent<CWDeckZoom>() || c.GetComponent<CWLeaderZoom>() || c.GetComponent<CWHandCardZoom>())
                 {
+                    if (now < lockUntil) return;
+                    CancelPaging();
                     Choose(i);
                     break;
                 }
@@ -171,20 +187,17 @@ public sealed partial class ThorHand
             return;
         }
 
-        float h = Input.GetAxisRaw("Horizontal"), v = Input.GetAxisRaw("Vertical");
-        if (Input.GetKey(KeyCode.LeftArrow))
-            h = -1;
-        if (Input.GetKey(KeyCode.RightArrow))
-            h = 1;
-        if (Input.GetKey(KeyCode.DownArrow))
-            v = -1;
-        if (Input.GetKey(KeyCode.UpArrow))
-            v = 1;
-        int pressed = Input.GetKeyDown(KeyCode.LeftArrow) ? -1 : Input.GetKeyDown(KeyCode.RightArrow) ? 1 : Input.GetKeyDown(KeyCode.UpArrow) ? -2 : Input.GetKeyDown(KeyCode.DownArrow) ? 2 : 0;
-        int shoulder = Input.GetKeyDown(KeyCode.JoystickButton4) ? -1 : Input.GetKeyDown(KeyCode.JoystickButton5) ? 1 : 0;
+        if (PagingBusy) return;
+        float h, v;
+        int pressed = PadDirection(out h, out v);
+        bool l = Input.GetKeyDown(KeyCode.JoystickButton4), r = Input.GetKeyDown(KeyCode.JoystickButton5);
+        int shoulder = l == r ? 0 : l ? -1 : 1;
         int d = navigation.Step(now, h, v, pressed, shoulder, confirm || now < lockUntil);
         if (d != 0)
+        {
+            PadMode(true);
             Move(d, shoulder != 0);
+        }
         if (selected && Input.GetKeyDown(KeyCode.JoystickButton2))
         {
             Choose(KeyIndex(selected.GetComponent<Collider>()), true);
@@ -202,6 +215,10 @@ public sealed partial class ThorHand
 
         if (!hand && Input.GetKeyDown(KeyCode.JoystickButton2) && focus >= 0 && focus < keys.Count && keys[focus].group == Group.Top && keys[focus].col && UpperCell(keys[focus].col))
             Choose(focus, true);
+    }
+
+    void UpperDrop()
+    {
         if (selected && topOrder == 1 && Input.touchCount > 0)
         {
             UnityEngine.Touch finger = Input.GetTouch(0);

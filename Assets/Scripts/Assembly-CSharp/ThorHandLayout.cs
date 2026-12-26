@@ -1,11 +1,13 @@
 using UnityEngine;
 
-// Coordinates are lower-display pixels. Keep the seven hand positions stable as cards
-// are drawn and played. Selection expands the reader and leaves a 3 by 2 reserve.
+// All coordinates are in the lower panel's 1240 x 1080 space. Empty slots
+// carry no input. Only the focused card animates, so neighbouring taps stay put.
 public static class ThorHandLayout
 {
     public const int Limit = GameState.MAX_HAND;
     public const float Width = 1240f, Height = 1080f;
+    public const float HintY = 702f;
+    public const float FocusTime = .105f;
 
     public static Rect Centered(float cx, float cy, float height)
     {
@@ -13,17 +15,38 @@ public static class ThorHandLayout
         return new Rect(cx - width * .5f, cy - height * .5f, width, height);
     }
 
-    public static Rect Slot(int index, int reader)
+    public static Rect Focus(Rect slot, float progress)
     {
-        if (index < 0 || index >= Limit) return Rect.zero;
+        float t = Mathf.SmoothStep(0f, 1f, progress);
+        return Centered(slot.center.x, slot.center.y - 6f*t, slot.height * (1f + .025f*t));
+    }
+
+    public static Rect Slot(int index, int reader, int count)
+    {
+        if (index < 0 || index >= Limit || count < 0 || count > Limit ||
+            reader < -1 || reader >= count) return Rect.zero;
         if (reader >= 0)
         {
-            if (index == reader) return Centered(284, 370, 626);
+            if (index == reader) return Centered(272, 345, 634);
             int reserve = index < reader ? index : index - 1;
-            return Centered(632 + 220 * (reserve % 3), 209 + 321 * (reserve / 3), 282);
+            return Centered(636 + 224 * (reserve % 3), 186 + 319 * (reserve / 3), 284);
         }
-        if (index < 4) return Centered(211 + 273 * index, 197, 310);
-        return Centered(347 + 273 * (index - 4), 541, 310);
+
+        // One to three cards can use the entire reading area. A miniature
+        // second row would look like actionable cards but be too small to use.
+        if (count > 0 && count <= 3)
+        {
+            if (index >= count) return Rect.zero;
+            float step = count == 3 ? 394 : 482;
+            return Centered(620 + (index - (count-1)*.5f)*step, 346, count == 3 ? 510 : 604);
+        }
+        if (count == 4)
+        {
+            if (index < 4) return Centered(620 + (index-1.5f)*295, 241, 383);
+            return Centered(620 + (index-5)*229, 557, 196);
+        }
+        if (index < 4) return Centered(191 + 286 * index, 189, 294);
+        return Centered(334 + 286 * (index - 4), 518, 294);
     }
 
     public static Rect Lane(int index, bool raised)
@@ -35,8 +58,21 @@ public static class ThorHandLayout
 #if UNITY_ANDROID && !UNITY_EDITOR
 public sealed partial class ThorHand
 {
-    Texture2D vacant, shade, halo;
+    Texture2D vacant, shade, halo, buttonRing;
     int reader = -1, handCount;
+    Transform lifted;
+    float liftStart;
+
+    Rect Lift(Rect slot, int index)
+    {
+        if (!HandFocus(index)) return slot;
+        if (lifted != roots[index])
+        {
+            lifted = roots[index];
+            liftStart = Time.unscaledTime;
+        }
+        return ThorHandLayout.Focus(slot, (Time.unscaledTime-liftStart)/ThorHandLayout.FocusTime);
+    }
 
     // A single reusable rounded stamp, sampled in card space. The recess, dash rhythm
     // and contour adapt to both hand sizes without stretching the original card art.
@@ -54,6 +90,8 @@ public sealed partial class ThorHand
             float dist = outer + Mathf.Min(0,Mathf.Max(dx,dy)) - radius;
             if (style == 1)
                 pixels[y*w+x] = new Color(.10f,.04f,.015f,.38f*Mathf.Clamp01(1f-dist*.24f));
+            else if (style == 3)
+                pixels[y*w+x] = new Color(1f,.85f,.36f,Mathf.Clamp01(5.8f-Mathf.Abs(dist+2f)));
             else if (style == 2)
                 pixels[y*w+x] = new Color(1f,.85f,.36f,Mathf.Clamp01(1f-dist*.26f));
             else if (dist < 2.5f)
@@ -85,14 +123,17 @@ public sealed partial class ThorHand
         if (!vacant) { vacant=CardStamp(0); shade=CardStamp(1); halo=CardStamp(2); }
         var uv = new Rect(0,0,1,1);
         for (int i = handCount; i < ThorHandLayout.Limit; i++)
-            Image(ThorHandLayout.Slot(i,reader),vacant,uv);
+        {
+            var placeholder = ThorHandLayout.Slot(i,reader,handCount);
+            if (placeholder.width > 0) Image(placeholder,vacant,uv);
+        }
         for (int i=0; i<roots.Length; i++)
         {
             if (!roots[i]) continue;
             var slot = handBoxes[i];
             var shadow = Rect.MinMaxRect(slot.xMin-4,slot.yMin+3,slot.xMax+7,slot.yMax+13);
             Image(shadow,shade,uv);
-            if (HandFocus(i))
+            if (HandFocus(i) || (reader >= 0 && selected && selected.transform == roots[i]))
                 Image(Rect.MinMaxRect(slot.xMin-10,slot.yMin-10,slot.xMax+10,slot.yMax+10),halo,uv);
         }
     }

@@ -73,15 +73,15 @@ public sealed partial class ThorHand
         }
 
         int index = 0;
+        bool activeLift = false;
         for (int i = 0; i < roots.Length; i++)
         {
-            if (!roots[i])
-                continue;
-            var rect = ThorHandLayout.Slot(index++, reader);
-            if (HandFocus(i))
-                rect = ThorHandLayout.Centered(rect.center.x, rect.center.y - 6, rect.height * 1.024f);
-            handBoxes[i] = rect;
+            if (!roots[i]) continue;
+            var rect = ThorHandLayout.Slot(index++, reader, handCount);
+            activeLift |= HandFocus(i);
+            handBoxes[i] = Lift(rect, i);
         }
+        if (!activeLift) lifted = null;
     }
 
     static int HandLayer(UIWidget w)
@@ -111,6 +111,7 @@ public sealed partial class ThorHand
 
     void BuildFrame()
     {
+        padHints = padMode && menuFont && KFFLocalization.ReturnLang() == LanguageCode.EN;
         LayoutHand();
         int prior = topOrder;
         draws.Clear();
@@ -150,8 +151,10 @@ public sealed partial class ThorHand
         ReadChestState();
         draws.Sort(itemSort);
         playingWheel = topOrder == 5;
+        TrackOverlay();
         if (prior != topOrder)
         {
+            focusQuestPlay = padMode && topOrder == 2 && !hand && VisibleKeys(Group.Quest);
             scanAt = 0;
             ReleaseCapture();
             focus = 0;
@@ -162,6 +165,17 @@ public sealed partial class ThorHand
     void Draw(Item item)
     {
         var w = item.widget;
+        if (padHints && item.group == Group.LootAction && w.name == "LootOpen_Label")
+        {
+            ButtonHint(520,"A","Collect",330);
+            return;
+        }
+        if (padHints && item.group == Group.ResultTap && w.name == "TapTheScreen")
+        {
+            var anchor = Map(Group.ResultTap,item.origin,w.transform);
+            ButtonHint(anchor.x - 100,"A","Continue",anchor.y);
+            return;
+        }
         if (item.group == Group.ChestWindow && w.name == "BG" && w.transform.parent && w.transform.parent.name == "Window")
         {
             Art("QuestInfo_BG", new Rect(62, 145, 1116, 362), true);
@@ -287,12 +301,12 @@ public sealed partial class ThorHand
             int cell = type == 0 ? 2 : type == 1 ? 0 : type == 2 ? 4 : type == 3 ? 3 : 1;
             var r = Tile(i);
             var color = FactionManager.Instance.GetFactionData(terrain).FactionColor;
-            if (halo && FocusedFloop(i))
-                Image(Pad(r, 10), halo, new Rect(0, 0, 1, 1));
+            if (halo && (FocusedFloop(i) || (selected && i == target && (legalLanes & (1 << i)) != 0)))
+                Image(Pad(r, 9), halo, new Rect(0, 0, 1, 1));
             Image(r, sheet, new Rect(.331055f * (cell % 3), cell < 3 ? .60254f : .203125f, .3291f, .39746f));
             Graphics.DrawTexture(r, sheet, new Rect(.6621094f, .209961f, .2744141f, .390625f), 0, 0, 0, 0, color * .5f);
             if (menuFont)
-                Letter(KFFLocalization.Get(factionKeys[type]), Around(new Vector2(r.center.x, r.yMin + 184), 135, 19));
+                Letter(KFFLocalization.Get(factionKeys[type]), Around(new Vector2(r.center.x, r.yMin + 181), 137, 24));
             else
                 Caption(font, KFFLocalization.Get(factionKeys[type]), r);
             DrawLaneAction(i, r);
@@ -353,6 +367,8 @@ public sealed partial class ThorHand
             Table();
             if (ThorRewardPrompt.Active)
                 DrawRewardPrompt();
+            else if (ForgeNotice)
+                DrawForgeNotice();
             else
             {
                 DrawTitleCards();
@@ -361,6 +377,8 @@ public sealed partial class ThorHand
                     if (ShouldDraw(it))
                         Draw(it);
                 DrawLanes();
+                DimBattleDuringPlacement();
+                DrawPadHints();
                 DrawRoom();
                 DrawContext();
                 DrawBattleLoot();

@@ -80,6 +80,14 @@ public sealed partial class ThorHand
             case "P_4_ReplaceWindow":
             case "Q_12_SurrenderPopUp":
             case "B_2_ErrorPopup":
+            // The chest, quest and dungeon screens each have an independent
+            // full-inventory dialog. The chest one opens over the main menu.
+            case "E_3_TooManyCards":
+            case "D_3A_ExpandInventoryIncrease_Popup":
+            case "D_3B_ExpandInventoryStore_Popup":
+            case "F_2_TutorialNotCompletePopup":
+            case "F_5_NotEnoughCoin":
+            case "F_6_UnderMaintenance":
             case "M_Locked":
             case "J_TooManyCards":
             case "P_FCLeaderPopup":
@@ -178,7 +186,9 @@ public sealed partial class ThorHand
             case Group.Reward:
                 return ClaimBox().center + (p - new Vector2(1016, 960));
             case Group.Ring:
-                return new Vector2(620, 503) + (p - new Vector2(960, 767)) * 1.59f;
+                if (t.name == "TapToAttack")
+                    return new Vector2(620, 970) + (p - new Vector2(960, 1030)) * 1.54f;
+                return new Vector2(620, 487) + (p - new Vector2(960, 767)) * 1.795f;
             case Group.Tray:
                 return new Vector2(620, 1040) + (p - new Vector2(960, 1080)) * .78f;
             case Group.Quest:
@@ -202,7 +212,9 @@ public sealed partial class ThorHand
             case Group.TurnOrder:
                 var spinPoint = new Vector2(620, 540) + (p - new Vector2(960, 540)) * .94f;
                 if (t.name == "TapTheScreen" || t.name == "TapScreen_BG")
-                    spinPoint.y -= 276;
+                    spinPoint.y += padHints ? 505 : -276;
+                else if (padHints && (t.name == "WhoGoesFirstLabel" || t.name == "WhoGoesFirst_BG"))
+                    spinPoint.y -= 781;
                 return spinPoint;
             case Group.Collection:
             case Group.CollectionEdit:
@@ -221,6 +233,8 @@ public sealed partial class ThorHand
             case Group.ChestWindow:
                 return WindowMap(g, p, t);
             case Group.Modal:
+                if (Ancestor(t, "E_3_TooManyCards") || Ancestor(t, "J_TooManyCards"))
+                    return new Vector2(620, 540) + (p - new Vector2(960, 493)) * .98f;
                 if (Ancestor(t, "P_3_WarningPopUp"))
                     return new Vector2(620, 540) + (p - new Vector2(960, 420)) * 1.14f;
                 if (Ancestor(t, "P_4_ReplaceWindow"))

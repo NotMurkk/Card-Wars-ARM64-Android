@@ -7,14 +7,16 @@ Open **Card Wars Thor**. The Android package `io.notmurkk.cardwars.thor` has its
 | Situation | Upper display | Lower display and controls |
 | --- | --- | --- |
 | Start and main table | The world and characters | Tap or press A to start. The original menu buttons open Cards, Chests, Store, Extras, Options and Battle. |
-| Map | Map, encounters and player marker | Preview an encounter, choose deck and leader, inspect known reward cards and confirm Play. L/R step through unlocked encounters. Touch a marker directly or use the D-pad. |
-| Deck and collection | Card grid or deck | Inspect the selected card, sort by different attributes, edit and confirm. Shoulders change pages. |
+| Map | Map, encounters and player marker | Preview an encounter, choose deck and leader, inspect known reward cards and confirm Play. L/R step through unlocked encounters. Use the right stick to pan and X/Y to zoom. Touch a marker directly or use the D-pad. |
+| Deck and collection | Card grid or deck | Inspect the selected card, sort by different attributes, edit and confirm. Shoulders change pages. X inspects a card and B returns to the grid. |
 | Store | The table, or a preview with price and resulting balance | Pick an offer and confirm. Trade coins for gems locally. A price preview does not spend currency. |
 | Starting a battle | The four lanes | Choose each landscape and its slot with A or touch. Swipe the first-player spinner or press A, then continue. |
-| During a turn | Both players, board, lane highlights and combat | The seven hand slots hold cards or dotted placeholders. The tray has magic, lane targets, available FLOOP actions and Battle. |
+| During a turn | Both players, board, lane highlights and combat | One to three cards expand for reading. Larger hands use two rows with dotted spaces up to seven. The lower tray shows magic, four lanes, available FLOOP actions and Battle. |
 | Attack and defense | The action | When the original timing wheel appears, press A or tap below to stop it. The Battle Wheel setting must be on. |
 
-The left stick or D-pad moves focus. A selects a card and A again confirms its lane. B backs out. L/R cycle the hand. X inspects a selected card or focuses an available FLOOP. Y opens hero information, and Start pauses. The right stick is mapped for map panning. These are the intended Android gamepad bindings. Hardware profiles may change how the sticks and face labels map.
+Use the left stick or D-pad to move. The Thor D-pad reports joystick hat axes, so the input path reads those as well as Android direction keys. L/R cycle cards. X opens the highlighted card without requiring a selection first. B closes the reader or cancels placement. When a card has focus, A selects it. Move to a numbered lane, then press A to play. The check mark below and arrow above identify the same lane. Outside the hand, X cycles available FLOOP actions. Y opens hero information and Start pauses during a turn. English button hints follow the active input method.
+
+Closing the lid cancels active touches. When the same scene returns, the controller can recover a menu button or hand card. A purchase or a pending lane placement always requires a new press. On the map, movement of the right stick controls the camera independently of the left stick.
 
 Touch a card and then either a lane below or its place on the board above. You can also drag a card to a lower target. Tap the selected card again to inspect it. The game keeps its original lane, faction, leader and tutorial restrictions. When there is nothing to press, the lower display returns to the wood table. If the second display disconnects the original upper-screen interface can take over.
 
@@ -37,7 +39,7 @@ pwsh -NoProfile -File Tools/Thor/tests/Test-Thor.ps1
 
 Use Unity 2022.3.62f3 with Android Build Support, SDK, NDK and OpenJDK. Select Android and **Tools → Thor → Build Android ARM64**. The default destination is `Build/CardWars-Thor.apk`. Set `THOR_APK` to choose another destination or `THOR_REBUILD_PLAYER_DATA=1` for a clean player-data build after changes to the scene processor. Use the same signing key when updating an installation.
 
-**Tools → Thor → Validate card bindings** instantiates the card and leader scripts, evaluates costs and checks legal placement in an empty test match. The host suite exercises weighted draws, first wins, repeat settlement, seasonal card effects, layouts, controller navigation and calendar boundaries. These tests cover specific cases. They do not prove every card interaction in every deck.
+**Tools → Thor → Validate card bindings** instantiates the card and leader scripts, evaluates costs and checks legal placement in an empty test match. The host suite exercises weighted draws, first wins, repeat settlement, seasonal card effects, layouts, controller navigation and calendar boundaries. The Unity build also checks 176 hand layouts and 1,792 directional starting positions using scene geometry. These tests cover specific cases and leave some card interactions untested.
 
 **Tools → Thor → Build isolated device test** uses a separate QA app. The optional Editor methods `BuildWalletTest` and `BuildCollectionTest` seed only the disposable QA save. `BuildTutorialTest` uses another package for first-run checks. The player build excludes the test code.
 

@@ -7,7 +7,8 @@ public sealed partial class ThorHand
 {
     bool MovedTarget(GameObject obj)
     {
-        return live && obj && Where(obj.transform) != Group.Top;
+        return live && obj && (Where(obj.transform) != Group.Top ||
+            (obj.name == "FLOOPButton" && obj.GetComponentInParent<CWCreatureStatsFloorDisplay>()));
     }
 
     bool IndependentTarget(GameObject obj)
@@ -57,6 +58,24 @@ public sealed partial class ThorHand
     {
         if (!col)
             return false;
+        // Only these neutral "Button" controls are native dismissals.
+        var owner = col.transform.parent;
+        if (owner && col.name == "Button")
+        {
+            switch (owner.name)
+            {
+                case "B_7_BattleDeckError":
+                case "E_2_ErrorPopup":
+                case "B_2_ErrorPopup":
+                case "D_3A_ExpandInventoryIncrease_Popup":
+                case "F_2_TutorialNotCompletePopup":
+                case "F_5_NotEnoughCoin":
+                case "F_6_UnderMaintenance":
+                    return true;
+            }
+        }
+        if (owner && col.name == "OkButton" && owner.name == "MaxReachedPanel" && Ancestor(owner, "D_3_MarketInventory"))
+            return true;
         switch (col.name.ToLowerInvariant().Replace("_", "").Replace(" ", ""))
         {
             case "warningnobutton":
@@ -114,7 +133,7 @@ public sealed partial class ThorHand
 
     static bool RoutedKey(Group g)
     {
-        return g != Group.Top && g != Group.Room && g != Group.Node && g != Group.KeyChoice && g != Group.Floop && g != Group.LootAction && g != Group.ResultChests && g != Group.Title;
+        return g != Group.Top && g != Group.Room && g != Group.Node && g != Group.KeyChoice && g != Group.LootAction && g != Group.ResultChests && g != Group.Title;
     }
 
     int KeyIndex(Collider c)
@@ -125,6 +144,15 @@ public sealed partial class ThorHand
             if (keys[i].col == c)
                 return i;
         return -1;
+    }
+
+    bool HasVisibleQuestOffer(Transform owner)
+    {
+        foreach (var w in draws)
+            if (w.group == Group.Quest && w.widget && w.widget.transform.IsChildOf(owner) &&
+                InScreen(w.origin) && w.widget.alpha > .01f && !(w.widget is UILabel))
+                return true;
+        return false;
     }
 
     int StartFocus()
@@ -239,6 +267,11 @@ public sealed partial class ThorHand
                 if (g == Group.Tray && HandSlot(t) >= 0)
                     continue;
                 string n = col.name;
+                // Pause is a dedicated Start / upper touch action. A late
+                // wheel press must never open the quit dialog on a cutaway.
+                if (hand && g == Group.Top && n == "P_0_MainMenuButton") continue;
+                if (g == Group.Quest && t.parent && t.parent.name == "Boosts" && !HasVisibleQuestOffer(t))
+                    continue;
                 if (n.Contains("Blocker") || n.Contains("Collider_Back") || n.Contains("ColliderBack") || n.Contains("Dim") || n.Contains("Background") || n == "BackButton_BG" || n == "Window" || n == "WindowKey" || n == "Black" || n == "Thumb" || n == "BG_Root" || n == "BG" || n == "Trophies_Button_Show" || n == "Trophies_Button_Hide")
                     continue;
                 if (g == Group.Modal && n == "Collider" && Ancestor(t, "P_5_ReturnToMainMenu"))
@@ -250,6 +283,8 @@ public sealed partial class ThorHand
                 int floop = g == Group.Top && n == "FLOOPButton" ? FloopLane(col) : -1;
                 if (floop >= 0)
                     g = Group.Floop;
+                else if (g == Group.Top && n == "FLOOPButton" && col.GetComponentInParent<CWCreatureStatsFloorDisplay>())
+                    continue;
                 if (g == Group.Top && hand && topOrder == 3 && LiveLoot(col))
                     g = Group.LootAction;
                 bool upperCell = false, targetBox = false, keyItem = false;
@@ -361,11 +396,31 @@ public sealed partial class ThorHand
         ScanMap();
         IncludeTutorialKey();
         keys.Sort(keyComparison);
-        int found = KeyIndex(old);
+        int found = MenuReturn(ResumeFocus(KeyIndex(old)));
+        // The leader arrows appear before the Play button finishes its tween.
+        // Resolve the default only once, unless the player has already moved.
+        if (focusQuestPlay && topOrder == 2 && !ThorQuestLayout.ZoomVisible)
+        {
+            for (int i = 0; i < keys.Count; i++)
+            {
+                if (keys[i].group != Group.Quest || !keys[i].col || keys[i].col.name != "GoButton") continue;
+                found = i;
+                showFocus = float.PositiveInfinity;
+                focusQuestPlay = false;
+                break;
+            }
+        }
         if (requestHandFocus && hand && topOrder == 1 && !selected && hand.CanPlay() && Time.unscaledTime >= lockUntil && keys.Count > 0)
         {
             found = -1;
-            requestHandFocus = false;
+            // Wait for the complete tray before making the next choice sticky.
+            // Early snapshots during the entrance contain only hand cards.
+            for (int i = 0; i < keys.Count; ++i)
+                if (keys[i].group == Group.Tray && keys[i].col && keys[i].col.name == "Q_2_BattleButton")
+                {
+                    requestHandFocus = false;
+                    break;
+                }
         }
 
         int next = found >= 0 ? found : StartFocus();

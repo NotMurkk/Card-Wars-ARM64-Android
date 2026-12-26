@@ -8,28 +8,43 @@ import android.hardware.display.DisplayManager;
 import android.os.*;
 import android.view.*;
 import java.util.ArrayDeque;
+import java.util.concurrent.atomic.AtomicReference;
 
 
 // All events are delivered inside this Activity. No system input or capture permissions.
 public final class HandPanel {
     private static volatile HandPanel live;
+    // A posted open must not outlive close(), even when the same Activity resumes.
+    private static final AtomicReference<Open> opening = new AtomicReference<>();
     private final Activity host;
     private Presentation panel;
     private volatile Board board;
-    private long retryAfter;
+    private long retryAfter, retryDelay = 750;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Press pendingPress;
 
     private HandPanel(Activity a) { host = a; }
 
     public static void close(final Activity a) {
+        Open request = opening.get();
+        if (request != null && request.host == a) opening.compareAndSet(request, null);
         a.runOnUiThread(() -> {
             if (live != null && live.host == a) { live.release(); live = null; }
         });
     }
 
     public static void render(final Activity a) {
-        a.runOnUiThread(() -> {
+        Open request = new Open(a);
+        opening.set(request);
+        a.runOnUiThread(request);
+    }
+
+    private static final class Open implements Runnable {
+        final Activity host;
+        Open(Activity a) { host = a; }
+        @Override public void run() {
+            if (!opening.compareAndSet(this, null)) return;
+            Activity a = host;
             if (a.isFinishing() || a.isDestroyed()) { close(a); return; }
             if (live == null || live.host != a) {
                 if (live != null) live.release();
@@ -37,13 +52,16 @@ public final class HandPanel {
             }
             try { live.refresh(); }
             catch (RuntimeException ex) { live.fail(ex); }
-        });
+        }
     }
 
     // UI thread publishes a fresh input queue and epoch together on surface changes.
     private static final class Session {
         final Board board;
         final int generation;
+        volatile long visibleSince = Long.MAX_VALUE;
+        volatile boolean failed;
+        int misses; // Output thread only.
         final ArrayDeque<Integer> events = new ArrayDeque<>();
         Session(Board b, int epoch) { board = b; generation = epoch; }
     }
@@ -51,9 +69,9 @@ public final class HandPanel {
     public static int generation() { return current.generation; }
     public static int poll() {
         Session s = current;
-        if (s.board == null) return -1;
+        if (s.board == null || s.failed) return -1;
         synchronized (s.events) {
-            if (s != current) return -1;
+            if (s != current || s.failed) return -1;
             Integer e = s.events.pollFirst();
             return e == null ? 0 : e;
         }
@@ -62,15 +80,30 @@ public final class HandPanel {
         Session s = current;
         if (s.board != null) s.board.present(s, data, width, height);
     }
+    public static void confirm(Activity a) {
+        Session session = current;
+        if (session.board == null || session.failed) return;
+        a.runOnUiThread(() -> {
+            HandPanel owner = live;
+            if (current != session || session.failed || owner == null || owner.host != a ||
+                    a.isFinishing() || a.isDestroyed() || !a.hasWindowFocus()) return;
+            View decor = a.getWindow().getDecorView();
+            if (decor.isShown() && decor.hasWindowFocus()) {
+                decor.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ?
+                        HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY);
+            }
+        });
+    }
+
     public static void tap(Activity a, float u, float v) { press(a, u, v, 68); }
     public static void hold(Activity a, float u, float v) { press(a, u, v, 670); }
 
     private static void press(Activity a, float u, float v, long duration) {
         Session session = current;
-        if (session.board == null) return;
+        if (session.board == null || session.failed) return;
         a.runOnUiThread(() -> {
             HandPanel owner = live;
-            if (owner == null || owner.host != a || current != session || owner.board != session.board) return;
+            if (owner == null || owner.host != a || current != session || session.failed || owner.board != session.board) return;
             SurfaceView target = surface(a.getWindow().getDecorView());
             if (target == null) return;
             owner.cancelPendingPress();
@@ -103,7 +136,7 @@ public final class HandPanel {
         }
 
         private boolean valid() {
-            return live == HandPanel.this && current == session && board == session.board &&
+            return live == HandPanel.this && current == session && !session.failed && board == session.board &&
                     !host.isFinishing() && !host.isDestroyed() && host.hasWindowFocus() &&
                     target.isShown() && target.hasWindowFocus() && target.getHolder().getSurface().isValid();
         }
@@ -136,7 +169,8 @@ public final class HandPanel {
     }
     private void fail(RuntimeException ex) {
         release();
-        retryAfter = SystemClock.uptimeMillis() + 15000;
+        retryAfter = SystemClock.uptimeMillis() + retryDelay;
+        retryDelay = Math.min(12000, retryDelay * 2);
         android.util.Log.w("ThorInput","Continuing on the upper display",ex);
     }
 
@@ -153,11 +187,16 @@ public final class HandPanel {
         }
     }
 
+    private static boolean awake(Display display) {
+        int state = display.getState();
+        return display.isValid() && (state == Display.STATE_ON || state == Display.STATE_UNKNOWN);
+    }
+
     private Display target() {
         DisplayManager dm = (DisplayManager)host.getSystemService(Context.DISPLAY_SERVICE);
         int primary = host.getWindowManager().getDefaultDisplay().getDisplayId();
         for (Display d : dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
-            if (d.getDisplayId() == primary || !d.isValid() || d.getState()==Display.STATE_OFF) continue;
+            if (d.getDisplayId() == primary || !awake(d)) continue;
             Point size = new Point();
             d.getRealSize(size);
             if (Math.min(size.x,size.y)==1080 && Math.max(size.x,size.y)==1240) return d;
@@ -184,20 +223,38 @@ public final class HandPanel {
         if (d==null) { release(); return; }
         if (panel==null || !panel.isShowing() || panel.getDisplay().getDisplayId()!=d.getDisplayId()) {
             release();
-            panel=new Presentation(host,d,android.R.style.Theme_Material_NoActionBar_Fullscreen);
+            panel=new Presentation(host,d,android.R.style.Theme_Material_NoActionBar_Fullscreen) {
+                @Override public void onDisplayChanged() {
+                    super.onDisplayChanged();
+                    if (panel == this && !awake(getDisplay())) release();
+                }
+                @Override public void onDisplayRemoved() {
+                    if (panel == this && board != null) board.invalidateSession();
+                    super.onDisplayRemoved();
+                }
+            };
             panel.setOnDismissListener(dialog -> {if (dialog==panel) release();});
             panel.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
-            board=new Board(panel.getContext());
+            board=new Board(panel.getContext(),host);
             panel.setContentView(board);
             panel.show();
             panel.getWindow().getDecorView().setSystemUiVisibility(5894);
             android.util.Log.i("ThorInput","Connected display "+d.getDisplayId());
+        } else if (board != null) {
+            board.resumeIfReady();
+            Session s = current;
+            if (s.board == board && s.visibleSince != Long.MAX_VALUE) retryDelay = 750;
         }
-
     }
 
     // Transport only. Unity sends the game's own second render pass.
     private static final class Board extends SurfaceView implements SurfaceHolder.Callback {
+        private final ViewTreeObserver upperWindow;
+        private final ViewTreeObserver.OnWindowFocusChangeListener upperFocus = focused -> {
+            if (!focused) invalidateSession();
+            else resumeIfReady();
+        };
+        private boolean surfaceReady;
         private final Paint filter = new Paint(Paint.FILTER_BITMAP_FLAG);
         private final Rect destination = new Rect();
         private final HandlerThread output = new HandlerThread("ThorDisplay");
@@ -212,11 +269,13 @@ public final class HandPanel {
         private int pointer = -1;
         private long downTime;
 
-        Board(Context context) {
+        Board(Context context, Activity host) {
             super(context);
+            upperWindow = host.getWindow().getDecorView().getViewTreeObserver();
             output.start();
             worker = new Handler(output.getLooper());
             getHolder().addCallback(this);
+            if (upperWindow.isAlive()) upperWindow.addOnWindowFocusChangeListener(upperFocus);
         }
 
         private boolean owns(SurfaceHolder holder) {
@@ -224,13 +283,16 @@ public final class HandPanel {
             return owner != null && owner.board == this && holder == getHolder();
         }
 
-        private void activate(SurfaceHolder holder, int w, int h) {
-            if (!owns(holder)) return;
-            Surface surface = holder.getSurface();
-            if (w <= 0 || h <= 0 || !surface.isValid()) { invalidateSession(); return; }
-            pointer = -1;
-            current = new Session(this, current.generation + 1);
-            live.cancelPendingPress();
+        // Focus or visibility can return without another surfaceChanged callback.
+        private void resumeIfReady() {
+            if (!owns(getHolder())) return;
+            HandPanel owner = live;
+            if (!surfaceReady || getWindowVisibility() != VISIBLE || !owner.host.hasWindowFocus() ||
+                    !getHolder().getSurface().isValid() || !awake(owner.panel.getDisplay())) {
+                invalidateSession();
+                return;
+            }
+            if (current.board != this) current = new Session(this, current.generation + 1);
         }
 
         private void invalidateSession() {
@@ -245,23 +307,34 @@ public final class HandPanel {
         @Override public void surfaceCreated(SurfaceHolder holder) {
             // Android follows creation with surfaceChanged, including on a
             // same-size replacement. Publish only after its final dimensions.
-            if (owns(holder)) invalidateSession();
+            if (owns(holder)) {
+                surfaceReady = false;
+                invalidateSession();
+            }
         }
         @Override public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
-            activate(holder, w, h);
+            if (!owns(holder)) return;
+            invalidateSession();
+            surfaceReady = w > 0 && h > 0;
+            resumeIfReady();
         }
         @Override public void surfaceDestroyed(SurfaceHolder holder) {
-            if (owns(holder)) invalidateSession();
+            if (owns(holder)) {
+                surfaceReady = false;
+                invalidateSession();
+            }
         }
         void dispose() {
+            surfaceReady = false;
             invalidateSession();
+            if (upperWindow.isAlive()) upperWindow.removeOnWindowFocusChangeListener(upperFocus);
             getHolder().removeCallback(this);
             output.quit();
         }
 
         void present(Session session, java.nio.ByteBuffer data, int width, int height) {
             synchronized (frames) {
-                if (current != session) return;
+                if (current != session || session.failed) return;
                 // One bitmap may be on the canvas. Replace any waiting frame in
                 // place, copying Unity's borrowed JNI bytes before frame() returns.
                 int slot = posting == 0 ? 1 : 0;
@@ -275,7 +348,7 @@ public final class HandPanel {
                 if (current != session) return;
                 pending = slot;
                 queued = session;
-                if (!scheduled) scheduled = worker.post(drawNext);
+                if (!scheduled) schedule(0);
             }
         }
 
@@ -288,17 +361,39 @@ public final class HandPanel {
                 queued = null;
             }
             boolean sent = postBitmap(session);
+            if (sent && session.visibleSince == Long.MAX_VALUE) session.visibleSince = SystemClock.uptimeMillis();
             synchronized (frames) {
-                boolean retry = !sent && current == session && pending < 0;
-                if (retry) {
-                    pending = posting;
-                    queued = session;
+                if (sent) session.misses = 0;
+                else if (current == session) {
+                    ++session.misses;
+                    if (pending < 0) {
+                        pending = posting;
+                        queued = session;
+                    }
                 }
                 posting = -1;
-                // A newer frame goes out immediately. Retry an unavailable
-                // surface even if Unity never resends the final static frame.
-                scheduled = pending >= 0 && current == queued && worker.postDelayed(drawNext, retry ? 8 : 0);
+                scheduled = false;
+                if (pending >= 0 && current == queued) schedule(queued.misses);
             }
+        }
+
+        // Under frames. Keep only the newest frame while the surface recovers.
+        // A dead worker or repeated canvas failure must not strand a static menu.
+        private void schedule(int misses) {
+            long delay = misses == 0 ? 0 : Math.min(250L, 4L << misses);
+            if (misses < 8 && worker.postDelayed(drawNext, delay)) {
+                scheduled = true;
+                return;
+            }
+            Session failed = queued;
+            failed.failed = true;
+            pending = -1;
+            queued = null;
+            HandPanel owner = live;
+            if (owner != null) owner.ui.post(() -> {
+                if (live != owner || current != failed) return;
+                owner.fail(new IllegalStateException("Display surface unavailable"));
+            });
         }
 
         private boolean postBitmap(Session session) {
@@ -327,7 +422,7 @@ public final class HandPanel {
                     holder.unlockCanvasAndPost(canvas);
                 }
                 return true;
-            } catch (IllegalStateException | IllegalArgumentException | Surface.OutOfResourcesException unavailable) {
+            } catch (RuntimeException unavailable) {
                 return false;
             }
         }
@@ -353,16 +448,14 @@ public final class HandPanel {
         }
         @Override protected void onWindowVisibilityChanged(int visibility) {
             super.onWindowVisibilityChanged(visibility);
-            Session session = current;
-            if (visibility != VISIBLE && session.board == this) {
-                cancelPress(session);
-                HandPanel owner = live;
-                if (owner != null && owner.board == this) owner.cancelPendingPress();
-            }
+            if (visibility == VISIBLE) resumeIfReady();
+            else invalidateSession();
         }
         @Override public boolean onTouchEvent(MotionEvent e) {
             Session session = current;
-            if (session.board != this) return true;
+            // Reject delayed downs from the old surface and touches before the
+            // new session has actually posted its first frame.
+            if (session.board != this || session.failed || e.getDownTime() < session.visibleSince) return true;
             int action = e.getActionMasked();
             if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN ||
                 action == MotionEvent.ACTION_POINTER_UP || e.getPointerCount() != 1 ||

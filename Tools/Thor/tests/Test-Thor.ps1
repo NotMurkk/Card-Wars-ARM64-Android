@@ -10,7 +10,7 @@ try {
         pwsh -NoProfile -File (Join-Path $PSScriptRoot "$script.ps1")
         if ($LASTEXITCODE) { throw "$script failed" }
     }
-    foreach ($script in 'collection-sort-check','collection-layout-check') {
+    foreach ($script in 'collection-sort-check','collection-layout-check','box-guard-check','focus-restore-check') {
         pwsh -NoProfile -File (Join-Path $PSScriptRoot "$script.ps1") -Scripts $scripts
         if ($LASTEXITCODE) { throw "$script failed" }
     }

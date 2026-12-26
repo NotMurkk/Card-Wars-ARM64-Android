@@ -109,6 +109,11 @@ public sealed partial class ThorHand : MonoBehaviour
                 layer = OptionsLayer(t);
             else if (ExtrasOrder(g) > 0)
                 layer = ExtrasLayer(t);
+            // The Sell sprite is fractionally behind the inventory frame in
+            // the source scene. Give all actions the same foreground layer.
+            else if (g == Group.Modal && (Ancestor(t, "E_3_TooManyCards") || Ancestor(t, "J_TooManyCards")) &&
+                (Ancestor(t, "Button_Fuse") || Ancestor(t, "Button_Sell") || Ancestor(t, "Button_Cancel")))
+                layer = 1;
             else if (g == Group.InventorySpace && t.parent && t.parent.name == "PopupMessage")
                 layer = 2;
             else if (g == Group.Landscape && w.name == "PlaceLabel_Sprite")
@@ -143,6 +148,7 @@ public sealed partial class ThorHand : MonoBehaviour
     int activeSceneHandle = int.MinValue;
 #if THOR_DEVICE_QA
     string scene = "";
+    bool wheelWasReady;
 #endif
     CWTBDragToMove selected;
     CWPlayerHandsController hand;
@@ -212,6 +218,11 @@ public sealed partial class ThorHand : MonoBehaviour
 
     void Restore()
     {
+        RememberFocus();
+        CancelPaging();
+        lifted = null;
+        syntheticUntil = 0;
+        queuedLane = fingerId = -1;
         if (hover)
         {
             hover.OnHover(false);
@@ -291,6 +302,8 @@ public sealed partial class ThorHand : MonoBehaviour
             Destroy(shade);
         if (halo)
             Destroy(halo);
+        if (buttonRing)
+            Destroy(buttonRing);
     }
 
     void Fault(Exception e)
@@ -351,7 +364,17 @@ public sealed partial class ThorHand : MonoBehaviour
                     hover = null;
                 }
 
+                if (newScene)
+                {
+                    overlayCard = null;
+                    menuEntry = null;
+                    ForgetFocus();
+                }
+                else RememberFocus();
+                CancelPaging();
                 Cancel();
+                lifted = null;
+                syntheticUntil = 0;
                 ResetFrame();
                 ResetLandscape();
                 ReleaseCapture();
@@ -390,6 +413,19 @@ public sealed partial class ThorHand : MonoBehaviour
 #endif
             var ring = CWBattleSequenceController.GetInstance();
             bool a = Input.GetKeyDown(KeyCode.JoystickButton0);
+            bool panelTouch = ev > 0;
+            bool topTouch = RealTopTouch(now);
+            if (panelTouch || topTouch || touchActive)
+            {
+                menuEntry = null;
+                overlayCard = null;
+                PadMode(false);
+                a = false;
+            }
+            else if (a || Input.GetKeyDown(KeyCode.JoystickButton1) || Input.GetKeyDown(KeyCode.JoystickButton2) ||
+                Input.GetKeyDown(KeyCode.JoystickButton3) || Input.GetKeyDown(KeyCode.JoystickButton4) ||
+                Input.GetKeyDown(KeyCode.JoystickButton5) || Input.GetKeyDown(KeyCode.JoystickButton7))
+                PadMode(true);
             if (navigationOrder != topOrder || a || ev > 0 || Input.GetKeyDown(KeyCode.JoystickButton1) || Input.GetKeyDown(KeyCode.JoystickButton2))
             {
                 navigationOrder = topOrder;
@@ -401,14 +437,20 @@ public sealed partial class ThorHand : MonoBehaviour
             if (TutorialInput(now, ev, a))
                 return;
             bool timing = ring && ring.animateFlag;
+#if THOR_DEVICE_QA
+            if (timing && !wheelWasReady)
+                UnityEngine.Debug.Log("ThorWheel ready " + BattlePhaseManager.GetInstance().Phase);
+            wheelWasReady = timing;
+#endif
             if (timing || playingWheel)
             {
                 if (selected)
                     Cancel();
                 bool press = ConsumePresses(ev, a);
-                if (timing && press)
+                if (timing && press && !ring.ThorTimingInput)
                 {
                     ring.ThorTimingInput = true;
+                    bridge.CallStatic("confirm", activity);
 #if THOR_DEVICE_QA
                     UnityEngine.Debug.Log("ThorTiming " + (a ? "A" : "touch") + " " + BattlePhaseManager.GetInstance().Phase);
 #endif
@@ -442,7 +484,7 @@ public sealed partial class ThorHand : MonoBehaviour
                 ReleaseCapture();
                 if (ConsumePresses(ev, a) && now >= lockUntil)
                 {
-                    bridge.CallStatic("tap", activity, .5f, .5f);
+                    SendUpper(new Vector2(960, 540));
                     lockUntil = now + .32f;
                 }
 
@@ -467,10 +509,11 @@ public sealed partial class ThorHand : MonoBehaviour
                     ev = ReadBridge(pollMethod);
             }
 
-            if (Input.touchCount > 0)
-                showFocus = 0;
-            if (!touchActive && !UICamera.inputHasFocus && !UICamera.InputLocked)
-                Controller(now, a);
+            if (!touchActive && !panelTouch && !UICamera.inputHasFocus && !UICamera.InputLocked)
+            {
+                if (topTouch) UpperDrop();
+                else if (Input.touchCount == 0) Controller(now, a);
+            }
 #if THOR_DEVICE_QA
             QAUpdate(now);
 #endif

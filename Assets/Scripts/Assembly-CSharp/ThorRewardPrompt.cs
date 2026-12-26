@@ -64,7 +64,9 @@ public sealed partial class ThorHand
             promptSurface = surfaceVersion;
             promptState = state;
             promptDown = false;
-            showFocus = 0;
+            // Reopening the display without a reward must not hide the
+            // selected card while the rest of the tray re-registers.
+            showFocus = padMode && state == 0 ? float.PositiveInfinity : 0;
             scanAt = 0;
             ReleaseCapture();
             repaint = true;

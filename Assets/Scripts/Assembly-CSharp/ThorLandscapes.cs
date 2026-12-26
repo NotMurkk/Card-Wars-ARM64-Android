@@ -93,11 +93,16 @@ public sealed partial class ThorHand
             {
                 var r = LandBox(LandCenter(i, true));
                 Image(r, vacant, uv);
-                if (landTarget == i && (landChoice >= 0 || landDragging))
+                if (landChoice >= 0 || landDragging)
                 {
-                    var border = Rect.MinMaxRect(r.xMin - 7, r.yMin - 7, r.xMax + 7, r.yMax + 7);
-                    Image(border, halo, uv);
-                    Image(r, shade, uv);
+                    bool chosen = landTarget == i;
+                    if (chosen)
+                    {
+                        if (!buttonRing) buttonRing = CardStamp(3);
+                        Image(Pad(r, 8), buttonRing, uv);
+                        Art("CheckMark", Around(r.center - Vector2.up * 54, 120, 120));
+                    }
+                    Letter((i + 1).ToString(), Around(r.center + Vector2.up * (chosen ? 62 : 0), 92, 62), chosen);
                 }
             }
             if (!LandSource(i)) continue;
@@ -293,13 +298,12 @@ public sealed partial class ThorHand
             repaint = true;
             return true;
         }
-        float axis = Input.GetAxisRaw("Horizontal");
-        if (Input.GetKey(KeyCode.LeftArrow)) axis = -1;
-        if (Input.GetKey(KeyCode.RightArrow)) axis = 1;
-        int pressed = Input.GetKeyDown(KeyCode.LeftArrow) ? -1 : Input.GetKeyDown(KeyCode.RightArrow) ? 1 : 0;
+        float axis, unused;
+        int pressed = PadDirection(out axis, out unused, true);
         int step = landNavigation.Step(now, axis, 0, pressed, 0, confirm);
         if (step != 0)
         {
+            PadMode(true);
             if (landChoice >= 0) landTarget = LandNext(landTarget, step, true);
             else landFocus = LandNext(landFocus, step, false);
             repaint = true;

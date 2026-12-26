@@ -99,8 +99,12 @@ public sealed partial class ThorHand
         if (index < 0 || index >= keys.Count || now < lockUntil)
             return;
         Key key = keys[index];
+        if (PagingBusy && key.group == Group.Top) return;
         if (!Enabled(key.col) || !ResultCandidate(key.col, key.group) || (key.order < topOrder && key.group != Group.Top))
             return;
+        ForgetGridItem();
+        ForgetFocus();
+        focusQuestPlay = false;
         focus = index;
         if (key.group == Group.Node)
         {
@@ -108,6 +112,15 @@ public sealed partial class ThorHand
             return;
         }
 
+        // Tapping Battle during placement backs out to the hand. It takes
+        // a fresh tap to end a turn, including after an interrupted drag.
+        if (selected && key.group == Group.Tray && key.col.name == "Q_2_BattleButton")
+        {
+            Cancel();
+            scanAt = 0;
+            lockUntil = now + .18f;
+            return;
+        }
         if (key.group == Group.Floop && (selected || FloopLane(key.col) != key.lane))
             return;
         if (key.group == Group.LootAction && !LiveLoot(key.col))
@@ -117,6 +130,7 @@ public sealed partial class ThorHand
         var drag = key.col.GetComponent<CWTBDragToMove>();
         if (drag && key.group == Group.Tray)
         {
+            if (inspect && selected != drag && !SelectCard(key.col)) return;
             if (selected == drag && SameSelection())
             {
                 var tap = drag.GetComponent<CWTBTapToBringForward>();
@@ -124,6 +138,8 @@ public sealed partial class ThorHand
                 {
                     tap.PlayZoomTween(true);
                     Cancel();
+                    lockUntil = now + .20f;
+                    scanAt = 0;
                 }
 
                 return;
@@ -149,11 +165,26 @@ public sealed partial class ThorHand
                 return;
             var card = key.col.GetComponent<CWDeckCard>();
             bool zoom = (card && (inspect || !card.Responsive)) || (key.col.GetComponent<CWDeckHero>() && (inspect || Ancestor(key.col.transform, "D_0_Inventory")));
-            bridge.CallStatic(zoom ? "hold" : "tap", activity, site.x / 1920, site.y / 1080);
+            SendUpper(site, zoom);
             lockUntil = now + (zoom ? .75f : .23f);
         }
         else
         {
+            if (padMode && key.group >= Group.Options && key.group <= Group.Battle)
+            {
+                menuEntry = key.col;
+                menuLeft = false;
+            }
+            // The opening tween may leave the tray interactive for a frame.
+            // Only remember a card when closing its actual reader.
+            if (padMode && key.group == Group.Detail && hand)
+            {
+                var zoom = key.col.GetComponent<CWHandCardZoom>();
+                if (zoom && zoom.tapToBringForward && zoom.tapToBringForward.card == zoom.card)
+                    RememberHandCard(zoom.card);
+            }
+            if (padMode && key.group == Group.CollectionModal)
+                RememberGridItem(key.col);
             UICamera.PressSecondary(key.col, ScreenPixel(site));
             lockUntil = now + .23f;
         }
@@ -285,6 +316,7 @@ public sealed partial class ThorHand
             touchKey = At(p);
             if (touchKey < 0)
             {
+                if (SameSelection() && p.y < ThorHandLayout.HintY) Cancel();
                 ReleaseCapture();
                 return;
             }

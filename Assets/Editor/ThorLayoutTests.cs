@@ -17,7 +17,8 @@ public static class ThorLayoutTests
         Require(!EditorApplication.isPlayingOrWillChangePlaymode, "Run the hand layout checks outside play mode.");
         Require(ThorHandLayout.Limit == 7 && GameState.LANE_COUNT == 4, "Unexpected hand or lane count.");
         Require(ThorHandLayout.Width == 1240 && ThorHandLayout.Height == 1080, "Unexpected lower display.");
-        Require(ThorHandLayout.Slot(-1, -1) == Rect.zero && ThorHandLayout.Slot(7, -1) == Rect.zero,
+        Require(ThorHandLayout.Slot(-1, -1, 7) == Rect.zero && ThorHandLayout.Slot(7, -1, 7) == Rect.zero &&
+            ThorHandLayout.Slot(0, 2, 2) == Rect.zero && ThorHandLayout.Slot(0, -1, 8) == Rect.zero,
             "An out-of-range hand slot is visible.");
 
         var scene = SceneManager.GetSceneByPath(Battle);
@@ -26,10 +27,11 @@ public static class ThorLayoutTests
         try
         {
             var tray = new Tray(scene);
+            CheckNavigation(tray);
             int cases = 0;
             for (int count = 0; count <= ThorHandLayout.Limit; ++count)
             {
-                // Empty positions are still visible as stamped outlines.
+                // Exercise adaptive short hands, stamped grid positions and the reader.
                 for (int focus = -1; focus < count; ++focus)
                 {
                     Check(tray, count, focus, -1, -1);
@@ -56,7 +58,7 @@ public static class ThorLayoutTests
         readonly Transform root;
         readonly Vector3 offset;
         readonly float pixels;
-        public readonly Rect area, points, battle, hit;
+        public readonly Rect area, points, battle, hit, discard;
         public readonly List<Rect> counters = new List<Rect>();
 
         public Tray(Scene scene)
@@ -73,6 +75,7 @@ public static class ThorLayoutTests
             offset = root.parent.TransformPoint(moves[0].to) - root.position - camera.transform.position;
             area = Widget("CardTray_BG");
             points = Widget("Magic/MagicPoints_BG");
+            discard = Widget("Discard_Icon");
             battle = Widget("Q_2_BattleButton/BattleButton_BG");
             var box = Child(root, "Q_2_BattleButton").GetComponent<BoxCollider>();
             Require(box != null, "Battle button collider missing.");
@@ -121,24 +124,95 @@ public static class ThorLayoutTests
         }
     }
 
+    // Use the settled scene hit boxes and every subset of the four optional
+    // lane buttons. A hand must remain navigable with just the D-pad.
+    static void CheckNavigation(Tray tray)
+    {
+        int cases = 0, longest = 0;
+        int[] directions = { -2, -1, 1, 2 };
+        for (int count = 0; count <= ThorHandLayout.Limit; ++count)
+        for (int lanes = 0; lanes < 16; ++lanes)
+        for (int pile = 0; pile <= 1; ++pile)
+        {
+            var positions = new List<Vector2>();
+            for (int i = 0; i < count; ++i)
+                positions.Add(ThorHandLayout.Slot(i, -1, count).center);
+            if (pile != 0) positions.Add(tray.discard.center);
+            for (int lane = 0; lane < 4; ++lane)
+                if ((lanes & (1 << lane)) != 0)
+                    positions.Add(ThorHandLayout.Lane(lane, false).center);
+            positions.Add(tray.hit.center);
+            positions.Sort((p, q) => {
+                int row = Mathf.RoundToInt(p.y / 105f).CompareTo(Mathf.RoundToInt(q.y / 105f));
+                return row != 0 ? row : p.x.CompareTo(q.x);
+            });
+            int n = positions.Count;
+            var edges = new int[n, 4];
+            for (int i = 0; i < n; ++i)
+            for (int d = 0; d < 4; ++d)
+            {
+                int best = ThorNavigation.Wrap(i, directions[d], n);
+                float distance = float.PositiveInfinity;
+                for (int j = 0; j < n; ++j)
+                {
+                    Vector2 delta = positions[j] - positions[i];
+                    float cost = ThorNavigation.DirectionCost(delta.x, delta.y, directions[d]);
+                    if (cost < distance) { best = j; distance = cost; }
+                }
+                edges[i,d] = best;
+            }
+            for (int start = 0; start < n; ++start)
+            {
+                int[] depth = new int[n];
+                var pending = new Queue<int>();
+                pending.Enqueue(start);
+                depth[start] = 1;
+                int visited = 0;
+                while (pending.Count != 0)
+                {
+                    int from = pending.Dequeue();
+                    ++visited;
+                    longest = Math.Max(longest, depth[from] - 1);
+                    for (int d = 0; d < 4; ++d)
+                    {
+                        int next = edges[from, d];
+                        if (depth[next] != 0) continue;
+                        depth[next] = depth[from] + 1;
+                        pending.Enqueue(next);
+                    }
+                }
+                Require(visited == n, $"Unreachable tray action count={count}, lanes={lanes}, discard={pile}, start={start}");
+                ++cases;
+            }
+        }
+        UnityEngine.Debug.Log($"THOR_FOCUS_CHECK: {cases} starting positions, every action reachable, longest shortest path {longest}");
+    }
+
     static void Check(Tray tray, int count, int focus, int reader, int target)
     {
         string id = "count " + count + ", focus " + focus + ", reader " + reader + ", target " + target;
         var occupied = new List<Rect>();
         for (int i = 0; i < ThorHandLayout.Limit; ++i)
         {
-            var box = ThorHandLayout.Slot(i, reader);
-            if (i == focus) box = ThorHandLayout.Centered(box.center.x, box.center.y - 6, box.height * 1.024f);
-            Require(box.height >= 270 && Mathf.Abs(box.width / box.height - .704f) < .005f,
+            var box = ThorHandLayout.Slot(i, reader, count);
+            if (reader < 0 && count > 0 && count <= 3 && i >= count)
+            {
+                Require(box == Rect.zero, id + " phantom short-hand slot");
+                continue;
+            }
+            if (i == focus) box = ThorHandLayout.Focus(box, 1f);
+            Require(box.height >= (i < count ? 270 : 80) && Mathf.Abs(box.width / box.height - .704f) < .005f,
                 id + " invalid card " + i);
-            Require(i == reader ? box.height >= 600 && box.center.x < 400 : box.height < 350,
-                id + " invalid reader scale");
+            if (i == reader) Require(box.height >= 620 && box.center.x < 400, id + " reader too small");
+            if (reader < 0 && i < count && count <= 4)
+                Require(box.height >= (count == 4 ? 380 : count == 3 ? 500 : 600), id + " short hand underfills the table");
             // The right/bottom shadow and focus halo extend beyond the actual touch box.
             var outer = box;
             if (i < count) outer = Rect.MinMaxRect(box.xMin - 4, box.yMin, box.xMax + 7, box.yMax + 13);
-            if (i == focus) outer = Rect.MinMaxRect(box.xMin - 10, box.yMin - 10, box.xMax + 10, box.yMax + 13);
+            if (i == focus || i == reader) outer = Rect.MinMaxRect(box.xMin - 10, box.yMin - 10, box.xMax + 10, box.yMax + 13);
             Inside(outer, 16, id + " card " + i);
-            Require(outer.yMax + 10 <= tray.area.yMin, id + " card reaches the command tray");
+            Require(outer.yMax <= ThorHandLayout.HintY - 20 && ThorHandLayout.HintY + 20 < tray.area.yMin,
+                id + " card or hint reaches the command tray");
             foreach (var other in occupied) Require(!outer.Overlaps(other), id + " card decorations overlap");
             occupied.Add(outer);
         }

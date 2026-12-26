@@ -374,6 +374,12 @@ public sealed partial class ThorHand
         Rect rect = KeyRect(key);
         if (rect.width < 5 || rect.width > 1130 || rect.height > 660)
             return;
+        if (key.group == Group.Tray && key.col.name == "Q_2_BattleButton")
+        {
+            if (!buttonRing) buttonRing = CardStamp(3);
+            Image(Pad(rect, 9), buttonRing, new Rect(0,0,1,1));
+            return;
+        }
         var point = rect.center;
         float x = Mathf.Clamp(rect.xMax + 22, 39, W - 39);
         float y = Mathf.Clamp(point.y, 40, H - 40);
@@ -384,7 +390,18 @@ public sealed partial class ThorHand
     // Touch clears focus. The artwork is never copied from one display to the other.
     void OnGUI()
     {
-        if (!live || paused || Event.current.type != EventType.Repaint || focus < 0 || focus >= keys.Count || !ControllerFocus(focus) || !gameAtlas || (keys[focus].group != Group.Top && keys[focus].group != Group.Node))
+        if (!live || paused || Event.current.type != EventType.Repaint) return;
+        if (landManager && landChoice >= 0 && landTarget >= 0 && topOrder == 1)
+        {
+            DrawLandscapeTarget();
+            return;
+        }
+        if (selected)
+        {
+            DrawUpperLane();
+            return;
+        }
+        if (focus < 0 || focus >= keys.Count || !ControllerFocus(focus) || !gameAtlas || (keys[focus].group != Group.Top && keys[focus].group != Group.Node))
             return;
         var k = keys[focus];
         if (!k.col || !Enabled(k.col))

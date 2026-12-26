@@ -150,15 +150,23 @@ public class CWCreatureStatsFloorDisplay : MonoBehaviour
 		alwaysUpdateFlag = true;
 	}
 
+	// Keep the original collider and cost calculation alive for the secondary
+	// target. The 3D face and its glow belong only to single-display play.
+	private Renderer[] floopFaces;
+
 	private void SetVisualStateOnFloopButton(bool enable)
 	{
 		if (!(floopButton == null))
 		{
-			Renderer[] componentsInChildren = floopButton.GetComponentsInChildren<Renderer>();
-			Renderer[] array = componentsInChildren;
-			foreach (Renderer renderer in array)
+			if (floopFaces == null)
+				floopFaces = floopButton.GetComponentsInChildren<Renderer>(true);
+			bool lower = UICamera.MovedToSecondary != null;
+			foreach (Renderer renderer in floopFaces)
 			{
-				renderer.material.color = ((!enable) ? Color.grey : Color.white);
+				if (!renderer) continue;
+				if (renderer.forceRenderingOff != lower) renderer.forceRenderingOff = lower;
+				if (!lower && renderer.gameObject.activeInHierarchy)
+					renderer.material.color = !enable ? Color.grey : Color.white;
 			}
 			float z = ((!enable) ? 0.3f : oribinalSize);
 			floopButton.transform.localScale = new Vector3(floopButton.transform.localScale.x, floopButton.transform.localScale.y, z);
@@ -173,7 +181,7 @@ public class CWCreatureStatsFloorDisplay : MonoBehaviour
 			{
 				FloopButtonIdleFx = floopMgr.GetSpawnedFX(floopMgr.floopButtonFXIdle.name, floopButton, true);
 			}
-			FloopButtonIdleFx.SetActive(enable);
+			FloopButtonIdleFx.SetActive(enable && UICamera.MovedToSecondary == null);
 			SetVisualStateOnFloopButton(enable);
 			if (phaseMgr == null)
 			{
