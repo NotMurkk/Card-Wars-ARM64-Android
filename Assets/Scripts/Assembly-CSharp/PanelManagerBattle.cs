@@ -451,7 +451,11 @@ public class PanelManagerBattle : MonoBehaviour
 		}
 		yield return new WaitForSeconds(0.5f);
 		//Object particleData = SLOTGameSingleton<SLOTResourceManager>.GetInstance().LoadResource("Particles/" + ((SpellCard)card.Form).ParticleName);
-		GameObject particleData = Resources.Load("Particles/" + ((SpellCard)card.Form).ParticleName, typeof(GameObject)) as GameObject;
+		string particleName = ((SpellCard)card.Form).ParticleName;
+		// The supplied burst prefab includes a suffix missing from the spell row.
+		if (ThorProfile.LocalPlay && particleName == "Spell_BubblegumButt")
+			particleName += "_Burst";
+		GameObject particleData = Resources.Load<GameObject>("Particles/" + particleName);
 		Transform parentTr = CWFloopActionManager.GetInstance().spawnFXCameraCenter.transform;
 		if (particleData != null)
 		{

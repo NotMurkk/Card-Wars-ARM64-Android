@@ -62,6 +62,14 @@ public class DailyGiftDataManager : ILoadable
 				Name = TFUtils.LoadString(dict, "Name"),
 				Icon = TFUtils.LoadString(dict, "Icon")
 			};
+			int coins = LocalGiftAward.CoinReplacement(CurrentGift2.Type, CurrentGift2.Quantity);
+			if (coins > 0)
+			{
+				CurrentGift2.Type = "Coins";
+				CurrentGift2.Quantity = coins;
+				CurrentGift2.Name = "!!DAILY_GIFT_COINS";
+				CurrentGift2.Icon = "UI_Coin_Icon";
+			}
 			DailyGifts[numDailyGifts] = CurrentGift2;
 			dailyGiftWeightTable.Add(numDailyGifts, CurrentGift2.Rarity);
 			numDailyGifts++;

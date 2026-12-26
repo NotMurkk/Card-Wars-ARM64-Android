@@ -15,6 +15,16 @@ public class QuestEarningManager : MonoBehaviour
 
 	public int earnedCoin;
 
+	// Record the first-clear bonus on this battle only so that both the wallet
+	// and results count use the same amount. QuestData also serves later replays.
+	public int FirstClearCoins { get; private set; }
+
+	public int WinCoins(QuestData quest, bool firstWin)
+	{
+		FirstClearCoins = firstWin ? LocalGiftAward.CoinReplacement("Hearts", quest.StaminaAwarded) : 0;
+		return quest.CoinsRewarded + earnedCoin + FirstClearCoins;
+	}
+
 	public int earnedGem;
 
 	public bool dropedThisBattle;
@@ -34,10 +44,11 @@ public class QuestEarningManager : MonoBehaviour
 	public void InitCardHistory(PlayerInfoScript pInfo)
 	{
 		cardHistory = new List<string>();
+		HashSet<string> seen = new HashSet<string>();
 		List<CardItem> sortedInventory = pInfo.DeckManager.GetSortedInventory();
 		foreach (CardItem item in sortedInventory)
 		{
-			if (!cardHistory.Contains(item.Form.ID))
+			if (seen.Add(item.Form.ID))
 			{
 				cardHistory.Add(item.Form.ID);
 			}

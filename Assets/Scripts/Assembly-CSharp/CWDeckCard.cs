@@ -14,6 +14,8 @@ public class CWDeckCard : MonoBehaviour
 
 	private bool inuse;
 
+	private bool membershipMarkReady;
+
 	private bool responsive = true;
 
 	public bool SelectShowsX;
@@ -116,8 +118,29 @@ public class CWDeckCard : MonoBehaviour
 		set
 		{
 			inuse = value;
+			if (value && !membershipMarkReady && ThorProfile.LocalPlay) membershipMarkReady = UseMembershipMark(transform);
 			SQUtils.SetActive(base.gameObject, "Panel/Panel/InUse", inuse);
 		}
+	}
+
+	internal static bool UseMembershipMark(Transform root)
+	{
+		// Reuse the prefab's own marker and its existing atlas. Keep the
+		// faction, cost, new banner, rules and rarity stars unobstructed.
+		Transform mark = root.Find("Panel/Panel/InUse");
+		if (!mark) return false;
+		Transform graphic = mark.Find("InUse_BG");
+		UISprite icon = graphic ? graphic.GetComponent<UISprite>() : null;
+		if (!icon || !icon.atlas) return false;
+		bool cardAtlas = icon.atlas.GetSprite("Craft_CheckMark") != null;
+		if (!cardAtlas && icon.atlas.GetSprite("CheckMark") == null) return false;
+		mark.localPosition = new Vector3(105f, 72f, mark.localPosition.z);
+		graphic.localScale = new Vector3(cardAtlas ? 63f : 50f, 69f, 1f);
+		icon.spriteName = cardAtlas ? "Craft_CheckMark" : "CheckMark";
+		icon.color = Color.white;
+		Transform label = mark.Find("InUse_Label");
+		if (label) label.gameObject.SetActive(false);
+		return true;
 	}
 
 	private void Start()
@@ -233,6 +256,13 @@ public class CWDeckCard : MonoBehaviour
 		Transform transform = obj.transform.Find("Panel/Panel/New");
 		if (transform != null)
 		{
+			if (isNew && ThorProfile.LocalPlay)
+			{
+				// Fit the original ribbon in the art below the faction icon.
+				// Assign absolute values because the grid pools these cards.
+				transform.localPosition = new Vector3(98f, 100f, transform.localPosition.z);
+				transform.localScale = new Vector3(110f, 110f, 1f);
+			}
 			NGUITools.SetActive(transform.gameObject, isNew);
 		}
 	}
@@ -240,6 +270,16 @@ public class CWDeckCard : MonoBehaviour
 	public void SetSequenceNum(int ix)
 	{
 		Transform transform = base.transform.Find("Panel/Panel/SequenceNum");
+		if (ThorProfile.LocalPlay)
+		{
+			// A chosen sale card can never also be in a deck. Use the same
+			// art corner as the membership mark and fit two-digit selections.
+			transform.localPosition = new Vector3(102f, 69f, transform.localPosition.z);
+			transform.localScale = new Vector3(72f, 72f, 1f);
+			Transform number = transform.Find("Sequence_Label");
+			float size = ix >= 10 ? .46f : .61f;
+			if (number) number.localScale = new Vector3(size, size, 1f);
+		}
 		NGUITools.SetActive(transform.gameObject, true);
 		SQUtils.SetLabel(transform, "Sequence_Label", ix.ToString());
 		if (SelectShowsX)

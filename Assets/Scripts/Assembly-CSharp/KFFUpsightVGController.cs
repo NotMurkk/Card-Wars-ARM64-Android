@@ -40,6 +40,7 @@ public class KFFUpsightVGController : MonoBehaviour
 
 	private void OnEnable()
 	{
+		if (ThorProfile.LocalPlay) return;
 		TFUtils.DebugLog("KFFUpsightVGController.RegisterUpsightCallbacks", "upsight");
 		KFFRequestorController kFFRequestorController = KFFRequestorController.GetInstance();
 		if (kFFRequestorController != null)
@@ -50,6 +51,7 @@ public class KFFUpsightVGController : MonoBehaviour
 
 	private void OnDisable()
 	{
+		if (ThorProfile.LocalPlay) return;
 		TFUtils.DebugLog("KFFUpsightVGController.DeregisterUpsightCallbacks", "upsight");
 		KFFRequestorController kFFRequestorController = KFFRequestorController.GetInstance();
 		if (kFFRequestorController != null)
@@ -86,7 +88,7 @@ public class KFFUpsightVGController : MonoBehaviour
 
 	private void PurchaseCallback(PurchaseManager.ProductPurchaseResult result, PurchaseManager.TransactionData transaction, string err)
 	{
-		TFUtils.DebugLog("KFFUpsightVGController.PurchaseCallback called, transaction data: " + transaction.ToString(), "upsight");
+		TFUtils.DebugLog("KFFUpsightVGController.PurchaseCallback called, transaction data: " + (transaction == null ? "none" : transaction.ToString()), "upsight");
 		switch (result)
 		{
 		case PurchaseManager.ProductPurchaseResult.Success:
@@ -149,6 +151,7 @@ public class KFFUpsightVGController : MonoBehaviour
 
 	public void DebugRedeemVirtualGoods()
 	{
+		if (ThorProfile.LocalPlay) return;
 		StartCoroutine(DebugRedeemVirtualGoodsHelper());
 	}
 

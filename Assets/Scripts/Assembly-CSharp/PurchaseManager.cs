@@ -189,6 +189,12 @@ public class PurchaseManager : Singleton<PurchaseManager>
 
 	public void GetformattedPrice(string ProductID, out string Price)
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			DbProductInfo trade = LocalOffer(ProductID);
+			Price = trade == null ? "Offline" : ((int)trade.price).ToString("N0", CultureInfo.InvariantCulture) + " C";
+			return;
+		}
 		foreach (ProductData product in m_Products)
 		{
 			if (product.ProductIdentifier == ProductID)
@@ -204,6 +210,8 @@ public class PurchaseManager : Singleton<PurchaseManager>
 	private void Awake()
 	{
 		UnityEngine.Object.DontDestroyOnLoad(this);
+		// The Thor package has no Prime31 billing bridge.
+		if (ThorProfile.LocalPlay) return;
 		AmazonDevice = KFFCSUtils.IsAmazonDevice();
 		m_Listener = new GooglePurchaseListener();
 	}
@@ -240,6 +248,48 @@ public class PurchaseManager : Singleton<PurchaseManager>
 		}
 	}
 
+	// Only the six coin-priced gem trades in db_IAP are local. No purchase,
+	// receipt, provider reward, or entitlement is created by this path.
+	internal DbProductInfo LocalOffer(string id)
+	{
+		if (!ThorProfile.LocalPlay) return null;
+		switch (id)
+		{
+		case "at_iap_gems_01":
+		case "at_iap_gems_02":
+		case "at_iap_gems_03":
+		case "at_iap_gems_04":
+		case "at_iap_gems_05":
+		case "at_iap_gems_06":
+			break;
+		default:
+			return null;
+		}
+		ReadTable();
+		DbProductInfo offer = null;
+		foreach (DbProductInfo row in storeItems)
+		{
+			if (row.productID != id) continue;
+			if (offer != null || !row.consumable || row.productType != "Gem" || row.gems <= 0 ||
+				!(row.price >= 1 && row.price < int.MaxValue) || row.price != (int)row.price)
+				return null;
+			offer = row;
+		}
+		return offer;
+	}
+
+	internal bool ConfirmLocalTrade(DbProductInfo quote, PlayerInfoScript player)
+	{
+		if (!ThorProfile.LocalPlay || quote == null || LocalOffer(quote.productID) != quote ||
+			player == null || player != PlayerInfoScript.GetInstance() || !player.IsReady() ||
+			player.Coins < (int)quote.price || player.Gems > int.MaxValue - quote.gems ||
+			player.GemsAccumulated > int.MaxValue - quote.gems) return false;
+		player.Coins -= (int)quote.price;
+		player.Gems += quote.gems;
+		player.Save();
+		return true;
+	}
+
 	public bool IsBusy()
 	{
 		return busyCounter > 0;
@@ -247,6 +297,11 @@ public class PurchaseManager : Singleton<PurchaseManager>
 
 	public void PurchaseProduct(string a_productID, ProductPurchaseCallback a_Callback)
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			a_Callback?.Invoke(ProductPurchaseResult.Failed, null, "Purchases unavailable offline");
+			return;
+		}
 		TFUtils.DebugLog("calling KFF.PurchaseProduct", "iap");
 		RedeemPurchase(a_productID);
 		return;
@@ -258,6 +313,7 @@ public class PurchaseManager : Singleton<PurchaseManager>
 
 	public void ConsumeProduct(string a_productID)
 	{
+		if (ThorProfile.LocalPlay) return;
 		TFUtils.DebugLog("calling KFF.ConsummeProduct", "iap");
 		if (!Singleton<PurchaseManager>.Instance.IsConsumable(a_productID))
 		{
@@ -271,6 +327,11 @@ public class PurchaseManager : Singleton<PurchaseManager>
 
 	public void RestorePurchases(RestorePurchasesCallback callback = null)
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			callback?.Invoke(false);
+			return;
+		}
 		TFUtils.DebugLog("calling KFF.RestorePurchases", "iap");
 		StartCoroutine(CoroutineRestorePurchase(callback));
 	}
@@ -313,6 +374,7 @@ public class PurchaseManager : Singleton<PurchaseManager>
 
 	public KFFNetwork.WWWInfo VerifyIAPReceipt(TransactionData transaction, VerifyIAPReceiptCallback callback)
 	{
+		if (ThorProfile.LocalPlay) return null;
 		TFUtils.DebugLog("calling KFF.VerifyIAPReceipt", "iap");
 		if (m_Listener != null)
 		{
@@ -431,6 +493,11 @@ public class PurchaseManager : Singleton<PurchaseManager>
 
 	public ProductDataRequestResult GetProductData(ReceivedProductDataCallback a_Callback)
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			a_Callback?.Invoke(false, new List<ProductData>(), "Purchases unavailable offline");
+			return ProductDataRequestResult.CannotMakePayment;
+		}
 		int storeItemCount = GetStoreItemCount();
 		List<string> list2 = new List<string>();
 		for (int i = 0; i < storeItemCount; i++)
@@ -458,6 +525,7 @@ public class PurchaseManager : Singleton<PurchaseManager>
 
 	public bool RedeemPurchase(string productID)
 	{
+		if (ThorProfile.LocalPlay) return false;
 		DbProductInfo dbProductInfoById = GetDbProductInfoById(productID);
 		if (dbProductInfoById == null)
 		{
@@ -475,6 +543,7 @@ public class PurchaseManager : Singleton<PurchaseManager>
 
 	public void RevokePurchase(string productID)
 	{
+		if (ThorProfile.LocalPlay) return;
 		TFUtils.DebugLog("RevokePurchase: " + productID);
 		DbProductInfo dbProductInfoById = GetDbProductInfoById(productID);
 		if (dbProductInfoById != null)

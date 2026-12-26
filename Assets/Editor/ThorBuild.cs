@@ -114,9 +114,25 @@ public static class ThorBuild
     }
 
     [MenuItem("Tools/Thor/Build Android ARM64")]
-    public static void Build()
+    public static void Build() => BuildPackage(false);
+
+    // A completely separate install, with no access to the shipping save.
+    [MenuItem("Tools/Thor/Build isolated device test")]
+    public static void BuildQA() => BuildPackage(true);
+
+    // Explicit, isolated device harness. Never part of a player or standard test build.
+    public static void BuildWalletTest() => BuildPackage(true,true);
+
+    public static void BuildCollectionTest() => BuildPackage(true, testCollection: true);
+
+    // Launch under a third package to exercise original first-run tutorial gates.
+    public static void BuildTutorialTest() => BuildPackage(true, tutorial: true);
+
+    private static void BuildPackage(bool qa, bool testCoins=false, bool testCollection=false, bool tutorial=false)
     {
         ValidateCards();
+        ThorCardTests.Validate();
+        ThorLayoutTests.Validate();
         if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
             throw new BuildFailedException("Switch to the Android target first.");
         var target = BuildTargetGroup.Android;
@@ -129,25 +145,33 @@ public static class ThorBuild
         var min = PlayerSettings.Android.minSdkVersion;
         bool bundle = EditorUserBuildSettings.buildAppBundle;
         string dest = Environment.GetEnvironmentVariable("THOR_APK");
-        if (string.IsNullOrWhiteSpace(dest)) dest = Path.GetFullPath("Build/CardWars-Thor.apk");
+        if (string.IsNullOrWhiteSpace(dest)) dest = Path.GetFullPath(qa ? "Build/Thor-QA.apk" : "Build/CardWars-Thor.apk");
         Directory.CreateDirectory(Path.GetDirectoryName(dest));
         try
         {
             EditorUserBuildSettings.buildAppBundle = false;
-            PlayerSettings.SetApplicationIdentifier(target, "io.notmurkk.cardwars.thor");
-            PlayerSettings.productName = "Card Wars Thor";
+            PlayerSettings.SetApplicationIdentifier(target, !qa ? ThorRuntime.GameId :
+                tutorial ? ThorRuntime.TutorialId : ThorRuntime.TestId);
+            PlayerSettings.productName = !qa ? "Card Wars Thor" : tutorial ? "Thor Tutorial QA" : "Thor QA";
             PlayerSettings.SetScriptingBackend(target, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)26;
             PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)34;
             // Keep the original table and landscape sheets available in every scene.
-            var art = new[] {"TreeFort_Table","TreeFort_Christmas_Table","TreeFort_Halloween_Table","TreeFort_Floor","LandscapeAtlas"}
+            var art = new[] {"DarkForest_Table","LandscapeAtlas"}
                 .Select(n=>AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Texture2D/"+n+".png")).ToArray();
             if (art.Any(t=>t==null)) throw new BuildFailedException("Missing table or landscape atlas");
             PlayerSettings.SetPreloadedAssets(existing.Concat(art).Distinct().ToArray());
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 scenes = EditorBuildSettings.scenes.Where(s=>s.enabled).Select(s=>s.path).ToArray(),
-                locationPathName = dest, target = BuildTarget.Android, options = BuildOptions.None
+                locationPathName = dest, target = BuildTarget.Android,
+                // Force a fresh player data pass when changing the scene processor.
+                options = Environment.GetEnvironmentVariable("THOR_REBUILD_PLAYER_DATA") == "1"
+                    ? BuildOptions.CleanBuildCache : BuildOptions.None,
+                extraScriptingDefines = !qa ? Array.Empty<string>() :
+                    tutorial ? new [] { "THOR_DEVICE_QA", "THOR_QA_TUTORIAL" } :
+                    testCollection ? new [] { "THOR_DEVICE_QA", "THOR_QA_COLLECTION" } :
+                    testCoins ? new [] { "THOR_DEVICE_QA", "THOR_QA_TEST_WALLET" } : new [] { "THOR_DEVICE_QA" }
             });
             if (report.summary.result != BuildResult.Succeeded)
                 throw new BuildFailedException("Android build: "+report.summary.result);

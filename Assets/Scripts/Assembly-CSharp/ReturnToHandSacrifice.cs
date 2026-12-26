@@ -13,8 +13,7 @@ public class ReturnToHandSacrifice : BuildingScript
 
 	public override void OnCreatureDied(CardItem creature)
 	{
-		base.GameInstance.PlaceCardInHand(base.Owner, creature);
-		base.GameInstance.RemoveCardFromDiscardPile(base.Owner, creature);
+		base.GameInstance.MoveCardToHand(base.Owner, creature, base.GameInstance.GetDiscardPile(base.Owner));
 		TriggerEffects();
 		base.GameInstance.DiscardCard(base.Owner, base.Data);
 		base.GameInstance.RemoveCardFromPlay(base.Owner, base.CurrentLane.Index, CardType.Building);

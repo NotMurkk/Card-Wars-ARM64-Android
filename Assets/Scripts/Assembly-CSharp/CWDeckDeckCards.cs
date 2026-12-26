@@ -62,8 +62,12 @@ public class CWDeckDeckCards : MonoBehaviour
 		{
 			component.ResetPosition();
 		}
+		// Destroy runs at frame end. Exclude the old deck from this frame's
+		// layout even if the filtered replacement fits in a single batch.
+		bool hideOldCards = ThorProfile.LocalPlay;
 		foreach (Transform item in base.gameObject.transform)
 		{
+			if (hideOldCards) item.gameObject.SetActive(false);
 			Object.Destroy(item.gameObject);
 		}
 	}
@@ -75,6 +79,17 @@ public class CWDeckDeckCards : MonoBehaviour
 		if ((bool)component)
 		{
 			component.card = card;
+			// Inventory, Edit and Sell share the same pooled card prefab. Detach
+			// old actions before changing selection so no other list is edited.
+			if (ThorProfile.LocalPlay)
+			{
+				component.clickedCallback = null;
+				component.RadioParentObject = null;
+				component.SelectList = null;
+				component.isZoomed = false;
+				if (component.Selected || component.Xed) component.Selected = false;
+				if (component.Grayed) component.Grayed = false;
+			}
 			component.SelectShowsX = selectShowsX;
 			component.Responsive = responsive;
 			component.SelectList = cardList;
@@ -130,17 +145,29 @@ public class CWDeckDeckCards : MonoBehaviour
 			SpellsStack.text = deck.GetSpellCount().ToString();
 			BuildingsStack.text = deck.GetBuildingCount().ToString();
 			int curItemNum = 0;
+			int pending = 0;
+			bool batchCards = ThorProfile.LocalPlay;
+			float batchStart = Time.realtimeSinceStartup;
 			for (int ix = 0; ix < deck.CardCount(); ix++)
 			{
 				CardItem card = deck.GetCard(ix);
 				if (filterType == CardType.None || card.Form.Type == filterType)
 				{
 					AddCard(card, base.gameObject, DeckCardPrefab, scale, curItemNum, false, false);
-					grid.Reposition();
 					curItemNum++;
-					yield return null;
+					pending++;
+					// Reposition traverses all children and recalculates the scroll
+					// bounds. Do it before the frame is presented, once per batch.
+					if (!batchCards || pending >= 4 || Time.realtimeSinceStartup - batchStart >= 0.003f)
+					{
+						grid.Reposition();
+						pending = 0;
+						yield return null;
+						batchStart = Time.realtimeSinceStartup;
+					}
 				}
 			}
+			if (pending > 0) grid.Reposition();
 		}
 		if (draggablePanel != null)
 		{

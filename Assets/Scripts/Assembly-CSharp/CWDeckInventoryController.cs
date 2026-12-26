@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class CWDeckInventoryController : MonoBehaviour
@@ -96,7 +95,6 @@ public class CWDeckInventoryController : MonoBehaviour
 	public void UpdateUI()
 	{
 		PlayerDeckManager deckManager = PlayerInfoScript.GetInstance().DeckManager;
-		List<CardItem> sortedInventory = deckManager.GetSortedInventory();
 		if (Table != null)
 		{
 			Table.OnEnable();
@@ -106,7 +104,7 @@ public class CWDeckInventoryController : MonoBehaviour
 			int num = 0;
 			int num2 = 0;
 			int num3 = 0;
-			foreach (CardItem item in sortedInventory)
+			foreach (CardItem item in deckManager.Inventory)
 			{
 				if (item.Form.Type == CardType.Creature)
 				{

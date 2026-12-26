@@ -92,14 +92,13 @@ public class DungeonBattleResolver : BattleResolver
 		{
 			pInfo.DeckManager.AddCard(new CardItem(earnedCard.Form, earnedCard.DropLevel));
 		}
-		pInfo.Coins += questData.CoinsRewarded;
-		pInfo.Coins += instance.earnedCoin;
+		pInfo.Coins += instance.WinCoins(questData, newlyCleared);
 		pInfo.Gems += instance.earnedGem;
 		if (questData.LeaderAwarded.Trim().Length > 0 && newlyCleared)
 		{
 			LeaderManager.Instance.AddNewLeaderIfUnique(questData.LeaderAwarded);
 		}
-		if (questData.StaminaAwarded != 0 && newlyCleared)
+		if (!ThorProfile.LocalPlay && questData.StaminaAwarded != 0 && newlyCleared)
 		{
 			pInfo.Stamina_Max++;
 			pInfo.Stamina = Mathf.Max(pInfo.Stamina, pInfo.Stamina_Max);

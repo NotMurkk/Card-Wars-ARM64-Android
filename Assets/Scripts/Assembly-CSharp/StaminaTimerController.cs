@@ -49,6 +49,8 @@ public class StaminaTimerController : MonoBehaviour
 
 	public void Initiate(string lastTimestamp)
 	{
+		// Keep legacy save fields intact without refilling or scheduling saves.
+		if (ThorProfile.LocalPlay) return;
 		if (!TFUtils.IsServerTimeValid())
 		{
 			return;

@@ -56,6 +56,11 @@ public class RandomCard : SpellScript
 				num2++;
 			}
 		}
+		// No candidate can be evaluated if the only matches are RandomCard spells.
+		if (num2 == 0)
+		{
+			return GameState.Instance.ScoreBoard() - item.Form.DetermineCost(player) * GameState.ACTION_POINT_VALUE;
+		}
 		return num / num2;
 	}
 
@@ -66,8 +71,7 @@ public class RandomCard : SpellScript
 
 	private void TakeCard(CardItem item)
 	{
-		GameState.Instance.RemoveCardFromDiscardPile(base.Owner, item);
-		GameState.Instance.PlaceCardInHand(base.Owner, item);
+		GameState.Instance.MoveCardToHand(base.Owner, item, GameState.Instance.GetCardsInDeck(base.Owner));
 	}
 
 	public override bool CardFilter(CardItem item)

@@ -10,19 +10,26 @@ public class FlatFloopCost : SpellScript
 		{
 			return false;
 		}
-		bool flag = CardScript.CanPlay(player, lane, card);
-		if (flag && player == PlayerType.Opponent && flag)
+		if (!CardScript.CanPlay(player, lane, card)) return false;
+		if (player != PlayerType.Opponent) return true;
+
+		// A legal-move probe is speculative. SetFlatFloopCost also clears the
+		// additive modifier, so restore both even if another card fails to score.
+		GameState game = GameState.Instance;
+		int previousCost = game.GetFlatFloopCost(player);
+		int previousModifier = game.GetFloopCostMod(player);
+		Locked = true;
+		try
 		{
-			GameState.Instance.SetFlatFloopCost(player, card.BaseVal1);
-			Locked = true;
-			if (!GameState.Instance.HasLegalMove(player))
-			{
-				flag = false;
-			}
-			Locked = false;
-			GameState.Instance.SetFlatFloopCost(player, 0);
+			game.SetFlatFloopCost(player, card.BaseVal1);
+			return game.HasLegalMove(player);
 		}
-		return flag;
+		finally
+		{
+			Locked = false;
+			game.SetFlatFloopCost(player, previousCost);
+			game.AddFloopCostMod(player, previousModifier);
+		}
 	}
 
 	public new static int EvaluateLanePlacement(PlayerType player, Lane lane, CardItem item)

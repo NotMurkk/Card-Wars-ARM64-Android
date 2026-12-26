@@ -114,6 +114,9 @@ public class CWTutorialSkip : MonoBehaviour
 			Object.Destroy(obj3);
 		}
 		TutorialMonitor.Instance.PopupActive = false;
+#if UNITY_ANDROID && !UNITY_EDITOR
+		ThorHand.TrackTutorial(null, null);
+#endif
 		if (obj.name != "_Skip")
 		{
 			SLOTUI.RemoveInputEnablers();

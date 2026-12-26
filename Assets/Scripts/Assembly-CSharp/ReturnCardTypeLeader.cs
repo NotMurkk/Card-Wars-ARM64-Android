@@ -74,8 +74,7 @@ public class ReturnCardTypeLeader : LeaderScript
 
 	private void TakeCard(CardItem item)
 	{
-		GameState.Instance.RemoveCardFromDiscardPile(base.Owner, item);
-		GameState.Instance.PlaceCardInHand(base.Owner, item);
+		GameState.Instance.MoveCardToHand(base.Owner, item, GameState.Instance.GetDiscardPile(base.Owner));
 	}
 
 	public override bool CardFilter(CardItem item)

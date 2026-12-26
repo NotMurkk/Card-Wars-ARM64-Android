@@ -33,6 +33,7 @@ public class QuestLaunchHelper : MonoBehaviour
 			yield break;
 		}
 		launchingQuestId = questId;
+		ThorLoad.Mark("quest-launch");
 		if (qd.NisPreLaunch != null && (qd.NisPlayAlways || PlayerInfoScript.GetInstance().GetQuestProgress(qd) <= 0))
 		{
 			bool nisComplete = false;
@@ -55,7 +56,8 @@ public class QuestLaunchHelper : MonoBehaviour
 		gameState.ResetFromQuestData(qd, playerDeckCopy, opponentDeckCopy);
 		gameState.BattleResolver = questBattleResolver;
 		yield return StartCoroutine(PlayVO(gameState.GetCharacter(PlayerType.Opponent)));
-		yield return Resources.UnloadUnusedAssets();
+		if (!ThorProfile.LocalPlay) yield return Resources.UnloadUnusedAssets();
+		ThorLoad.Mark("quest-loading-screen");
 		SLOTGameSingleton<SLOTSceneManager>.GetInstance().LoadLevel("LoadingScreen");
 		yield return new WaitForSeconds(0.05f);
 		CleanupNisHelper();
@@ -70,9 +72,27 @@ public class QuestLaunchHelper : MonoBehaviour
 		{
 			charVO = SLOTGameSingleton<SLOTResourceManager>.GetInstance().LoadResource("VO/GoVO/" + charDataVO.GoVO) as AudioClip;
 		}
+		AudioSource source = null;
 		if (charVO != null)
 		{
-			SLOTGameSingleton<SLOTAudioManager>.GetInstance().PlayVO(GetComponent<AudioSource>(), charVO);
+			source = SLOTGameSingleton<SLOTAudioManager>.GetInstance().PlayVO(GetComponent<AudioSource>(), charVO);
+		}
+		if (ThorProfile.LocalPlay)
+		{
+			// PlayVO keeps the clip on the source. Reclaim unused assets while
+			// the line plays and finish both jobs before the scene transition.
+			ThorLoad.Mark("quest-voice");
+			float deadline = Time.realtimeSinceStartup + (charVO == null ? 0f : charVO.length + 0.25f);
+			var cleanup = Resources.UnloadUnusedAssets();
+			if (!cleanup.isDone) yield return cleanup;
+			ThorLoad.Mark("quest-cleanup-done");
+			while (source && source.clip == charVO && source.isPlaying && Time.realtimeSinceStartup < deadline)
+			{
+				yield return null;
+			}
+		}
+		else if (charVO != null)
+		{
 			yield return new WaitForSeconds(1.7f);
 		}
 		UICamera.useInputEnabler = false;

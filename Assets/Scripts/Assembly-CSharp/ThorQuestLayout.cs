@@ -107,9 +107,59 @@ internal static class ThorQuestLayout
             return Place(icons ? (left ? -368 : 432) : (left ? -412 : 414),
                 icons ? -345 : (left ? -251 : -237), left ? 355 : 885, 660, .66f);
         }
+        if (t.name == "Ability_Label" && (n.name == "Player" || n.name == "Opponent"))
+        {
+            // Both panels use a top-centred label with a fixed 150-unit text
+            // box. Centre the lines NGUI actually wrapped, not the box.
+            var label = t.GetComponent<UILabel>();
+            string text = label ? label.processedText : null;
+            int lines = 1;
+            if (!string.IsNullOrEmpty(text))
+                for (int i = 0; i < text.Length; ++i)
+                    if (text[i] == '\n') ++lines;
+            bool left = n.name == "Player";
+            float height = Mathf.Max(1f, Mathf.Abs(t.localScale.y) * lines);
+            float size = Mathf.Min(.69f, 90f / height);
+            return Place(left ? -370 : 365, -135, left ? 356 : 881, 568f - height * size * .5f, size);
+        }
         // Portraits, health shields, level labels, goal, stars and the two-tone
         // quest frame keep the same relative registration as the original panel.
-        return Place(0, 0, 620, t.name == "Ability_Label" ? 438 : 421, .715f);
+        return Place(0, 0, 620, 421, .715f);
+    }
+
+    // Only a live reward zoom owns the modal state. The dimmer animates
+    // independently and can outlast the card during the close tween.
+    static Transform rewardZoom;
+    public static bool ZoomVisible { get { return rewardZoom && rewardZoom.gameObject.activeInHierarchy; } }
+
+    public static bool BlockedByZoom(Collider col)
+    {
+        return ZoomVisible && (!col || col.transform != rewardZoom);
+    }
+
+    // The original zoom has coplanar sprites. Depth sorting by camera
+    // distance puts the type banner across the two upper corner badges on
+    // some map orientations. Resolve these layers before camera distance.
+    static int ZoomLayer(Transform widget)
+    {
+        switch (widget.name)
+        {
+            case "Card_Art": return 2;
+            case "Card_Glimmer":
+            case "Card_Art_Glimmer": return 3;
+            case "BG_Name":
+            case "BG_Type": return 4;
+            case "Card_Frame": return 5;
+            case "Card_Frame_Combat":
+            case "Card_Frame_Gold": return 6;
+            case "Frame_ATK":
+            case "Frame_DEF": return 7;
+            case "Icon_ATK":
+            case "Icon_DEF":
+            case "Icon_FACT":
+            case "Icon_Magic": return 8;
+            default: return 9; // Rarity stars and labels.
+        }
     }
 
     public static int DrawLayer(Transform t)
@@ -118,7 +168,11 @@ internal static class ThorQuestLayout
         {
             if (p.name == "QuestBG") return -2;
             if (p.name == "QuestInfo_BG" || (p.name == "Frame" && p.parent && p.parent.name=="Frame_Root")) return -1;
-            if (p.name == "B_2_ZoomCard") return 2;
+            if (p.name == "B_2_ZoomCard" && p.parent && p.parent.name == "QuestRewardPanel")
+            {
+                rewardZoom = p;
+                return ZoomLayer(t);
+            }
             if (p.name == "ZoomBlackPanel") return 1;
         }
         return 0;

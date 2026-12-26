@@ -170,6 +170,8 @@ public class GachaManager : ILoadable
 			newScheme.coins = TFUtils.LoadInt(dict2, "Coins", 0);
 			newScheme.gems = TFUtils.LoadInt(dict2, "Gems", 0);
 			newScheme.party = TFUtils.LoadString(dict2, "Party", string.Empty);
+			if (ThorProfile.LocalPlay && newScheme.start != DateTime.MinValue)
+				newScheme.end = LocalFestivalEnd(newScheme.party, newScheme.end);
 			newScheme.columns = new List<string>();
 			for (int i = 1; i <= 10; i++)
 			{
@@ -212,6 +214,18 @@ public class GachaManager : ILoadable
 				description = (string)dict3["Description"]
 			};
 			parties.Add(partyInfo.id, partyInfo);
+			// The spring Sand and autumn Rare rows name each other's weight
+			// column. PickPremium(party) uses the party table. Use the same
+			// mapping when the player opens a chest via the generic path.
+			if (ThorProfile.LocalPlay && !string.IsNullOrEmpty(partyInfo.gachaId))
+			{
+				foreach (var scheme in schemes)
+				{
+					if (scheme.isPremium && scheme.start.Year == 2024 &&
+						scheme.party == partyInfo.id && scheme.columns.Count == 1)
+						scheme.columns[0] = partyInfo.gachaId;
+				}
+			}
 			if (LoadingManager.ShouldYield())
 			{
 				yield return null;
@@ -224,32 +238,51 @@ public class GachaManager : ILoadable
 		instance = null;
 	}
 
+	private static DateTime LocalFestivalEnd(string party, DateTime end)
+	{
+		// End dates are exclusive in local time. Never shorten a longer event.
+		if (!AnnualEvents.IsFestival(party)) return end;
+		var throughHoliday = party == "party_holiday"
+			? new DateTime(end.Year, 12, 26, 0, 0, 0, end.Kind)
+			: new DateTime(end.Year, 11, 1, 0, 0, 0, end.Kind);
+		return end < throughHoliday ? throughHoliday : end;
+	}
+
 	private GachaScheme GetCurrentScheme(bool forPremiumChest)
 	{
-		if (schemes == null)
+		if (schemes == null) return null;
+		var now = TFUtils.ServerTime;
+		bool local = ThorProfile.LocalPlay;
+		GachaScheme fallback = null, best = null;
+		DateTime bestStart = DateTime.MinValue, bestEnd = DateTime.MinValue;
+		foreach (var plan in schemes)
 		{
-			return null;
+			if (plan.isPremium != forPremiumChest) continue;
+			if (plan.start == DateTime.MinValue)
+			{
+				fallback = plan;
+				continue;
+			}
+
+			// Authored dates take priority over the repeating calendar. All local
+			// windows are half-open, including exactly midnight on the last day.
+			if (now >= plan.start && (local ? now < plan.end : now <= plan.end)) return plan;
+			if (!local || !forPremiumChest || string.IsNullOrEmpty(plan.party)) continue;
+
+			DateTime start, end;
+			if (!AnnualEvents.RepeatChest(plan.start, plan.end, now, out start, out end)) continue;
+			// The January Swamp and Rare events interrupt December's Obsidian
+			// event. As soon as the shorter event ends, the other is active again.
+			if (best == null || start > bestStart)
+			{
+				best = plan;
+				bestStart = start;
+				bestEnd = end;
+			}
 		}
-		DateTime now = TFUtils.ServerTime;
-		// Explicit dates take priority. Replay only the latest window of each
-		// festival in later years, keeping rewards and displayed end time together.
-		var current = schemes.Find(s => s.isPremium == forPremiumChest &&
-			s.start != DateTime.MinValue && now >= s.start && now <= s.end);
-		if (current != null) return current;
-		foreach (var template in schemes)
-		{
-			if (template.isPremium != forPremiumChest || !AnnualEvents.IsFestival(template.party)
-				|| template.start.Year >= now.Year) continue;
-			if (schemes.Exists(s => s.party == template.party && s.isPremium == forPremiumChest
-				&& s.start > template.start && s.start.Year <= now.Year)) continue;
-			var start = AnnualEvents.Project(template.start, now.Year);
-			var end = template.end.AddYears(now.Year - template.start.Year);
-			if (now >= start && now < end)
-				return new GachaScheme { start = start, end = end, party = template.party,
-					isPremium = template.isPremium, coins = template.coins, gems = template.gems,
-					columns = template.columns };
-		}
-		return schemes.Find(s => s.isPremium == forPremiumChest && s.start == DateTime.MinValue);
+		if (best == null) return fallback;
+		return new GachaScheme { start = bestStart, end = bestEnd, party = best.party,
+			isPremium = true, coins = best.coins, gems = best.gems, columns = best.columns };
 	}
 
 	private void RecalculateWeights(bool forPremiumChest)
@@ -469,6 +502,62 @@ public class GachaManager : ILoadable
 			text = PickNormal();
 		}
 		return text;
+	}
+
+	// This filter belongs only to paid normal chests. Premium fallbacks,
+	// calendar cards and key rewards keep their independent tables.
+	private GachaWeightTable CoinChestPool(PlayerDeckManager deck, out bool complete)
+	{
+		complete = false;
+		if (!ThorProfile.LocalPlay || deck == null || deck.Inventory == null ||
+			!CardDataManager.Instance.Loaded || GetCurrentScheme(false) == null) return null;
+		var owned = new HashSet<string>(StringComparer.Ordinal);
+		foreach (var card in deck.Inventory)
+			if (card != null && card.Form != null) owned.Add(card.Form.ID);
+
+		RecalculateWeights(false);
+		var full = new GachaWeightTable();
+		var missing = new GachaWeightTable();
+		int previous = 0;
+		foreach (var row in currNormalWeights.weights)
+		{
+			// The source stores cumulative totals. Retain each card's own odds,
+			// including the minimum weight assigned to out-of-season cards.
+			int weight = row.weight - previous;
+			previous = row.weight;
+			if (weight <= 0 || SQUtils.StartsWith(row.name, "leader_") ||
+				CardDataManager.Instance.GetCard(row.name, false) == null) continue;
+			full.Add(row.name, weight);
+			if (!owned.Contains(row.name)) missing.Add(row.name, weight);
+		}
+		complete = missing.totalWeight == 0 && full.totalWeight > 0;
+		return complete ? full : missing;
+	}
+
+	internal string PickCoinChest(PlayerDeckManager deck, out bool complete)
+	{
+		var pool = CoinChestPool(deck, out complete);
+		return pool != null && pool.totalWeight > 0 ? pool.Pick() : null;
+	}
+
+	internal bool CanAwardCoinChest(PlayerDeckManager deck, string id, bool completeAtOffer)
+	{
+		bool complete;
+		var pool = CoinChestPool(deck, out complete);
+		return pool != null && complete == completeAtOffer && pool.weights.Exists(row => row.name == id);
+	}
+
+	internal bool PremiumGuaranteesThreeStars(PartyInfo party)
+	{
+		if (party == null) RecalculateWeights(true);
+		else RecalculateWeightsForParty(party.gachaId, true);
+		if (currPremiumWeights.totalWeight == 0) return false;
+		foreach (var entry in currPremiumWeights.weights)
+		{
+			var form = CardDataManager.Instance.GetCard(entry.name, false);
+			if (form == null || form.Rarity < 3) return false;
+		}
+		return true;
 	}
 
 	public string PickNormal()

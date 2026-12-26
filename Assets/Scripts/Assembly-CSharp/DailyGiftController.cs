@@ -73,6 +73,94 @@ public class DailyGiftController : MonoBehaviour
 
 	private bool MetricsGemsSpent;
 
+	private bool localLabels;
+	private int displayedCount, displayedPrice, displayedSeconds;
+	private string retryFormat;
+	private Collider spinCollider;
+
+	private CardItem localCard;
+	internal string RevealedGift { get; private set; }
+	private PlayerInfoScript retryPlayer;
+	private int retryPrice;
+
+	private void OnEnable()
+	{
+		localLabels = ThorProfile.LocalPlay;
+		displayedCount = displayedPrice = displayedSeconds = int.MinValue;
+		if (!localLabels || WheelAudioSource == null) return;
+		numFreeGifts = InitNumFreeGifts();
+		Reset();
+	}
+
+	private void OnDisable()
+	{
+		if (!ThorProfile.LocalPlay) return;
+		CancelInvoke("FinishWheel");
+		retryPlayer = null;
+		localCard = null;
+		RevealedGift = null;
+		State = WheelState.Ready;
+	}
+
+	private static bool FreeSpinAvailable(PlayerInfoScript player)
+	{
+		return player.LastGiftTimestamp == DateTime.MinValue ||
+			(TFUtils.ServerTime - player.LastGiftTimestamp).TotalSeconds >= refreshDurationSec;
+	}
+
+	private bool CanStartSpin()
+	{
+		return isActiveAndEnabled && (State == WheelState.Ready || State == WheelState.Inactive);
+	}
+
+	private bool CommitLocalSpin(PlayerInfoScript player, int price)
+	{
+		if (player == null || player != PlayerInfoScript.GetInstance() ||
+			(price == 0) != FreeSpinAvailable(player) || price < 0 ||
+			(price != 0 && price != DailyGiftDataManager.Instance.RetyGemCost) ||
+			dailyGift == null || dailyGiftID < 0 || dailyGiftID >= numCells ||
+			dailyGift != DailyGiftDataManager.Instance.GetGift(dailyGiftID)) return false;
+		string id = null;
+		switch (dailyGift.Type)
+		{
+			case "Card normal": id = StandardCardID; break;
+			case "Card gold": id = GoldCardID; break;
+			case "Card obsidian": id = ObsidianCardID; break;
+		}
+		if (dailyGift.Type != null && dailyGift.Type.StartsWith("Card") && string.IsNullOrEmpty(id)) return false;
+		KeyRingItem unused;
+		if (!LocalGiftAward.TryGrant(player, dailyGift.Type, dailyGift.Quantity, price, id, out localCard, out unused))
+			return false;
+		if (price == 0)
+		{
+			if (player.LastGiftTimestamp == DateTime.MinValue)
+			{
+				player.DailyGiftTimestamp = TFUtils.ServerTime;
+				player.NumUsedFreeGifts = -1;
+			}
+			player.LastGiftTimestamp = TFUtils.ServerTime;
+			player.NumUsedFreeGifts++;
+		}
+		numFreeGifts = 0;
+		player.Save();
+		return true;
+	}
+
+	private void StartLocalSpin(PlayerInfoScript player, int price)
+	{
+		if (!CanStartSpin() || player == null) return;
+		retryPlayer = null;
+		Reset();
+		State = WheelState.Active;
+		if (CommitLocalSpin(player, price)) return;
+		State = WheelState.Ready;
+		numFreeGifts = FreeSpinAvailable(player) ? 1 : 0;
+		if (CardObj != null) CardObj.SetActive(false);
+		if (GiftIcon != null) GiftIcon.enabled = false;
+		if (GiftLabel != null) GiftLabel.text = LocalGiftAward.Failure(player);
+		if (ShowGiftTween != null) ShowGiftTween.Play(true);
+	}
+
 	private void Start()
 	{
 		numFreeGifts = InitNumFreeGifts();
@@ -80,13 +168,21 @@ public class DailyGiftController : MonoBehaviour
 		WheelAudioSource = GetComponent<AudioSource>();
 		AudioPitch = WheelAudioSource.pitch;
 		ActivateButtonString = KFFLocalization.Get(ButtonText.text);
+		if (localLabels && RetryCost != null) retryFormat = KFFLocalization.Get(RetryCost.text);
 	}
 
 	private void Update()
 	{
 		if (null != ActivateButton)
 		{
-			ActivateButton.GetComponent<Collider>().enabled = State == WheelState.Ready || State == WheelState.Inactive;
+			bool available = State == WheelState.Ready || State == WheelState.Inactive;
+			if (!localLabels) ActivateButton.GetComponent<Collider>().enabled = available;
+			else
+			{
+				if (spinCollider == null || spinCollider.gameObject != ActivateButton)
+					spinCollider = ActivateButton.GetComponent<Collider>();
+				if (spinCollider != null && spinCollider.enabled != available) spinCollider.enabled = available;
+			}
 		}
 		switch (State)
 		{
@@ -122,6 +218,11 @@ public class DailyGiftController : MonoBehaviour
 			break;
 		}
 		}
+		if (localLabels)
+		{
+			RefreshLocalLabels();
+			return;
+		}
 		if ((bool)ButtonText)
 		{
 			ButtonText.text = ActivateButtonString.Replace("<Val1>", numFreeGifts.ToString());
@@ -131,6 +232,35 @@ public class DailyGiftController : MonoBehaviour
 			RetryCost.text = RetryCost.text.Replace("<Val1>", DailyGiftDataManager.Instance.RetyGemCost.ToString());
 		}
 		UpdateTime();
+	}
+
+	private void RefreshLocalLabels()
+	{
+		// Check the actual clock every frame, including after a suspend or
+		// claim. Only rebuild text when the value on screen changes.
+		PlayerInfoScript player = PlayerInfoScript.GetInstance();
+		if (player == null) return;
+		DateTime last = player.LastGiftTimestamp;
+		double elapsed = (TFUtils.ServerTime - last).TotalSeconds;
+		bool free = last == DateTime.MinValue || elapsed >= refreshDurationSec;
+		numFreeGifts = free ? 1 : 0;
+		if (ButtonText != null && displayedCount != numFreeGifts)
+		{
+			ButtonText.text = ActivateButtonString.Replace("<Val1>", numFreeGifts.ToString());
+			displayedCount = numFreeGifts;
+		}
+		int price = DailyGiftDataManager.Instance.RetyGemCost;
+		if (RetryCost != null && displayedPrice != price)
+		{
+			if (retryFormat == null) retryFormat = KFFLocalization.Get(RetryCost.text);
+			RetryCost.text = retryFormat.Replace("<Val1>", price.ToString());
+			displayedPrice = price;
+		}
+		int remaining = free ? 0 : (int)Math.Min(int.MaxValue, Math.Ceiling(refreshDurationSec - elapsed));
+		if (remaining == displayedSeconds) return;
+		displayedSeconds = remaining;
+		if (!free && RefreshTime != null) RefreshTime.text = TimeSpan.FromSeconds(remaining).ToString();
+		if (RefreshTimeBox != null && RefreshTimeBox.activeSelf == free) RefreshTimeBox.SetActive(!free);
 	}
 
 	private void UpdateTime()
@@ -166,6 +296,7 @@ public class DailyGiftController : MonoBehaviour
 
 	private int InitNumFreeGifts()
 	{
+		if (ThorProfile.LocalPlay) return FreeSpinAvailable(PlayerInfoScript.GetInstance()) ? 1 : 0;
 		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
 		DateTime lastGiftTimestamp = instance.LastGiftTimestamp;
 		if (lastGiftTimestamp != DateTime.MinValue)
@@ -180,6 +311,7 @@ public class DailyGiftController : MonoBehaviour
 
 	private void Reset()
 	{
+		RevealedGift = null;
 		State = WheelState.Ready;
 		CurrentCell = -1;
 		currentSpeed = startSpeed;
@@ -197,7 +329,8 @@ public class DailyGiftController : MonoBehaviour
 			UILabel component2 = gameObject.transform.Find("Label_Item_Val").GetComponent<UILabel>();
 			DailyGift gift = DailyGiftDataManager.Instance.GetGift(num);
 			component.spriteName = gift.Icon;
-			component2.text = gift.Quantity.ToString();
+			if (ThorProfile.LocalPlay) IAPButtonScript.SetFittedText(component2, gift.Quantity.ToString("N0"), 102f, 30f);
+			else component2.text = gift.Quantity.ToString();
 			num++;
 		}
 		PickGift();
@@ -205,6 +338,12 @@ public class DailyGiftController : MonoBehaviour
 
 	private void FinishWheel()
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			if (State != WheelState.Finished || !isActiveAndEnabled) return;
+			State = WheelState.Inactive;
+			if (GiftIcon != null) GiftIcon.enabled = true;
+		}
 		if ((bool)CardObj)
 		{
 			if (dailyGift.Type.StartsWith("Card"))
@@ -218,7 +357,8 @@ public class DailyGiftController : MonoBehaviour
 		}
 		if (GiftLabel != null)
 		{
-			GiftLabel.text = dailyGift.Quantity + " " + KFFLocalization.Get(dailyGift.Name);
+			GiftLabel.text = (ThorProfile.LocalPlay ? dailyGift.Quantity.ToString("N0") : dailyGift.Quantity.ToString())
+				+ " " + KFFLocalization.Get(dailyGift.Name);
 		}
 		if (GiftIcon != null)
 		{
@@ -232,7 +372,18 @@ public class DailyGiftController : MonoBehaviour
 			}
 			ShowGiftTween.Play(true);
 		}
-		GrantGift();
+		if (ThorProfile.LocalPlay)
+		{
+			// Settlement happens before the animation. Only expose the prize
+			// once the original wheel has finished revealing it.
+			RevealedGift = localCard != null && localCard.Form != null ? localCard.Form.Name :
+				GiftLabel != null ? GiftLabel.text : null;
+			if (localCard != null && CardObj != null) FillCardInfo(CardObj, localCard);
+			localCard = null;
+			var stats = CWUpdatePlayerStats.GetInstance();
+			if (stats != null) stats.holdUpdateFlag = false;
+		}
+		else GrantGift();
 		if (CurrentCell > -1)
 		{
 			Wheel[CurrentCell].transform.Find("Highlight").gameObject.SetActive(false);
@@ -456,6 +607,20 @@ public class DailyGiftController : MonoBehaviour
 
 	private void OnConfirm()
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			if (!CanStartSpin()) return;
+			PlayerInfoScript player = PlayerInfoScript.GetInstance();
+			if (player == null || !player.IsReady()) return;
+			if (FreeSpinAvailable(player)) StartLocalSpin(player, 0);
+			else if (AreYouSureTween != null)
+			{
+				retryPlayer = player;
+				retryPrice = DailyGiftDataManager.Instance.RetyGemCost;
+				AreYouSureTween.Play(true);
+			}
+			return;
+		}
 		if (State != 0)
 		{
 			if (numFreeGifts > 0)
@@ -471,6 +636,17 @@ public class DailyGiftController : MonoBehaviour
 
 	public void CheckGems()
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			var player = retryPlayer;
+			retryPlayer = null;
+			if (!CanStartSpin() || player == null || player != PlayerInfoScript.GetInstance() ||
+				retryPrice <= 0 || retryPrice != DailyGiftDataManager.Instance.RetyGemCost) return;
+			if (FreeSpinAvailable(player)) StartLocalSpin(player, 0);
+			else if (player.Gems >= retryPrice) StartLocalSpin(player, retryPrice);
+			else if (NotEnoughGemsTween != null) NotEnoughGemsTween.Play(true);
+			return;
+		}
 		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
 		if (instance.Gems - DailyGiftDataManager.Instance.RetyGemCost < 0)
 		{
@@ -487,6 +663,7 @@ public class DailyGiftController : MonoBehaviour
 
 	private void OnActivate()
 	{
+		if (ThorProfile.LocalPlay) return;
 		Reset();
 		State = WheelState.Active;
 		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
@@ -501,5 +678,84 @@ public class DailyGiftController : MonoBehaviour
 			instance.Gems -= DailyGiftDataManager.Instance.RetyGemCost;
 			MetricsGemsSpent = true;
 		}
+	}
+}
+
+// Synchronous settlement shared by the offline wheel and calendar. The caller
+// validates its claim first, then saves the claim and the award together.
+internal static class LocalGiftAward
+{
+	// Convert at load so the same quantity, name and icon drive the preview,
+	// the reward panel and the actual inventory update.
+	internal static int CoinReplacement(string type, int quantity)
+	{
+		return ThorProfile.LocalPlay && type == "Hearts" && quantity > 0 && quantity <= int.MaxValue / 1000
+			? quantity * 1000 : 0;
+	}
+
+	internal static bool TryGrant(PlayerInfoScript player, string type, int quantity, int price,
+		string pickedCard, out CardItem card, out KeyRingItem key)
+	{
+		card = null;
+		key = null;
+		if (!ThorProfile.LocalPlay || player == null || !player.IsReady() || string.IsNullOrEmpty(type) ||
+			price < 0 || player.Gems < price || quantity <= 0) return false;
+
+		if (type.StartsWith("Card ", StringComparison.Ordinal))
+		{
+			if (quantity != 1 || player.DeckManager.CardCount() >= player.MaxInventory) return false;
+			string id = type.Substring(5).Trim();
+			if (pickedCard != null) id = pickedCard;
+			else switch (id)
+			{
+				case "normal": id = GachaManager.Instance.PickColumn("DailyGiftStandard"); break;
+				case "gold": id = GachaManager.Instance.PickColumn("DailyGiftGold"); break;
+				case "obsidian": id = GachaManager.Instance.PickColumn("DailyGiftObsidian"); break;
+				case "halloween": id = GachaManager.Instance.PickColumn("DailyGiftHalloween"); break;
+			}
+			if (string.IsNullOrEmpty(id)) return false;
+			CardForm form = CardDataManager.Instance.GetCard(id, false);
+			if (form == null) return false;
+			card = new CardItem(form);
+			player.DeckManager.AddCard(card);
+		}
+		else if (type.StartsWith("Key ", StringComparison.Ordinal))
+		{
+			if (quantity != 1) return false;
+			key = KeyRingDataManager.Instance.GetKeyRingItem(type.Substring(4).Trim());
+			if (key == null || player.GachaKeys == null) return false;
+			var keys = player.GachaKeys._GachaKeys;
+			if (keys != null)
+			{
+				foreach (var held in keys)
+					if (held == null || (held.Type == key.Type && (held.Count < 0 || held.Count == int.MaxValue))) return false;
+			}
+			player.GachaKeys.AddKey(key.Type);
+		}
+		else switch (type)
+		{
+			case "Gems":
+				if (player.Gems - price > int.MaxValue - quantity || player.GemsAccumulated > int.MaxValue - quantity) return false;
+				player.Gems -= price;
+				player.Gems += quantity;
+				return true;
+			case "Coins":
+				if (player.Coins > int.MaxValue - quantity || player.CoinsAccumulated > int.MaxValue - quantity) return false;
+				player.Coins += quantity;
+				break;
+			case "Trophies":
+				if (player.TotalTrophies > int.MaxValue - quantity) return false;
+				player.TotalTrophies += quantity;
+				break;
+			default: return false;
+		}
+		if (price != 0) player.Gems -= price;
+		return true;
+	}
+
+	internal static string Failure(PlayerInfoScript player)
+	{
+		return player != null && player.DeckManager.CardCount() >= player.MaxInventory
+			? KFFLocalization.Get("!!QM_J_DESC") : "Reward unavailable";
 	}
 }

@@ -31,7 +31,7 @@ public class OptionsScript : MonoBehaviour
 
 	private void Start()
 	{
-		if (null != AgeReset)
+		if (!ThorProfile.LocalPlay && null != AgeReset)
 		{
 			AgeReset.SetActive(true);
 			AgeReset.GetComponentInChildren<UILabel>().text = "Logout";
@@ -40,6 +40,11 @@ public class OptionsScript : MonoBehaviour
 
 	private void OnEnable()
 	{
+		// The guest profile has no remote account to log out of.
+		if (ThorProfile.LocalPlay && AgeReset != null)
+		{
+			AgeReset.SetActive(false);
+		}
 		UpdateSliders();
 	}
 
@@ -120,6 +125,7 @@ public class OptionsScript : MonoBehaviour
 
 	public void ResetAge()
 	{
+		if (ThorProfile.LocalPlay) return;
 		PlayerPrefs.DeleteAll();
 		SocialManager.Instance.playerDidLogOut();
         PlayerInfoScript.GetInstance().ReloadGame();

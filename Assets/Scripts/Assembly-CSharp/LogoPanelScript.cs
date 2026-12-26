@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public class LogoPanelScript : MonoBehaviour
 {
@@ -22,6 +23,7 @@ public class LogoPanelScript : MonoBehaviour
 	private float Timer;
 
 	private bool isReturn;
+	private bool shortIntro;
 
 	private void Start()
 	{
@@ -45,6 +47,7 @@ public class LogoPanelScript : MonoBehaviour
 			Background.enabled = true;
 			backGroundTween = Background.GetComponent<TweenColor>();
 		}
+		shortIntro = ThorProfile.LocalPlay;
 		isReturn = GlobalFlags.Instance.ReturnToMainMenu || GlobalFlags.Instance.ReturnToBuildDeck;
 		if (isReturn)
 		{
@@ -111,8 +114,42 @@ public class LogoPanelScript : MonoBehaviour
 		CleanupAndDestroy();
 	}
 
+	// Give each bundled logo one second, including a short fade at either end.
+	// Cap individual steps so a slow asset frame cannot skip a logo.
+	private void UpdateShortIntro()
+	{
+		float previous = Timer;
+		Timer += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+		if (previous < 1f && Timer >= 1f && backGroundTween != null)
+		{
+			backGroundTween.duration = 0.25f;
+			backGroundTween.Play(true);
+		}
+		FadeLogo(CNLogo, Timer);
+		FadeLogo(D3Logo, Timer - 1f);
+		FadeLogo(KFFLogo, Timer - 2f);
+		if (Timer >= 3f)
+		{
+			IsComplete = true;
+			ThorLoad.Mark("logos-complete");
+			CleanupAndDestroy();
+		}
+	}
+
+	private static void FadeLogo(UITexture logo, float elapsed)
+	{
+		if (logo == null) return;
+		float alpha = Mathf.Clamp01(Mathf.Min(elapsed, 1f - elapsed) / 0.18f);
+		if (logo.color.a != alpha) logo.color = new Color(1f, 1f, 1f, alpha);
+	}
+
 	private void Update()
 	{
+		if (shortIntro && !isReturn && !IsComplete)
+		{
+			UpdateShortIntro();
+			return;
+		}
 		if (!isReturn)
 		{
 			Timer += Time.deltaTime;
@@ -155,5 +192,29 @@ public class LogoPanelScript : MonoBehaviour
 				CleanupAndDestroy();
 			}
 		}
+	}
+}
+
+// Only fixed stage names, Unity scene names and an elapsed clock go to logcat.
+internal static class ThorLoad
+{
+	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+	private static void Install()
+	{
+		if (!ThorProfile.LocalPlay) return;
+		SceneManager.sceneLoaded -= OnSceneLoaded;
+		SceneManager.sceneLoaded += OnSceneLoaded;
+		Mark("boot");
+	}
+
+	private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+	{
+		Mark("scene-" + scene.name);
+	}
+
+	internal static void Mark(string stage)
+	{
+		if (ThorProfile.LocalPlay)
+			UnityEngine.Debug.Log("ThorLoad " + stage + " " + (long)(Time.realtimeSinceStartupAsDouble * 1000.0) + "ms");
 	}
 }

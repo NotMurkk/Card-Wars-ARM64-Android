@@ -16,7 +16,10 @@ public class DebugCardScript : CardScript
 	{
 		DebugFlagsScript instance = DebugFlagsScript.GetInstance();
 		instance.cardSelection = false;
-		GameState.Instance.PlaceCardInHand(PlayerType.User, item);
+		if (GameState.Instance.GetCardsInHand(PlayerType.User) < GameState.MAX_HAND)
+		{
+			GameState.Instance.PlaceCardInHand(PlayerType.User, item);
+		}
 		CloseDiscardPile();
 	}
 }

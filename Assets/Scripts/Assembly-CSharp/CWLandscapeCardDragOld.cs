@@ -60,6 +60,61 @@ public class CWLandscapeCardDragOld : MonoBehaviour
 		audioMgr = AudioManager.GetInstance();
 	}
 
+#if UNITY_ANDROID && !UNITY_EDITOR
+	private int thorLane = -1;
+
+	internal bool ThorSourceAvailable()
+	{
+		return isActiveAndEnabled && landscapeMgr && GameInstance != null && cardRoot &&
+			cardRoot.parent == transform && !FollowFinger && uiCamera && uiCamera.isActiveAndEnabled &&
+			CurrentType != LandscapeType.None && transform.localPosition.y >= StartPosition.y - 1f;
+	}
+
+	internal bool ThorPlace(int lane)
+	{
+		var phase = BattlePhaseManager.GetInstance();
+		var battle = BattleManagerScript.GetInstance();
+		if (UIPanel.OnSecondaryDisplay == null || !phase || phase.Phase != BattlePhase.LandScape ||
+			!battle || battle.BattlePaused || Time.timeScale == 0f || UICamera.useInputEnabler ||
+			!ThorSourceAvailable() || !landscapeMgr.enableDragLandscapeCard || thorLane >= 0 ||
+			lane < 0 || lane >= GameState.LANE_COUNT || landscapeMgr.populatedLandscapeCount >= GameState.LANE_COUNT ||
+			GameInstance.GetLandscapeType(PlayerType.User, lane) != LandscapeType.None) return false;
+
+		var box = GetComponent<BoxCollider>();
+		if (!box || !box.enabled || UICamera.InputLocked || UICamera.MovedToSecondary == null ||
+			!UICamera.MovedToSecondary(gameObject)) return false;
+		int before = landscapeMgr.populatedLandscapeCount;
+		// Both controllers and touch have already resolved the source against
+		// its lower-screen box. Its old upper position can be covered by other
+		// colliders. Dispatch the original drag directly to this source only.
+#if THOR_DEVICE_QA
+		var savedCamera = UICamera.currentCamera;
+		RaycastHit hit;
+		bool oldHit = UICamera.RaycastSecondary(box, uiCamera.WorldToScreenPoint(box.bounds.center), out hit);
+		UICamera.currentCamera = savedCamera;
+		UnityEngine.Debug.Log("ThorLandscape source=" + name + " lane=" + lane + " legacyHit=" + oldHit +
+			" hit=" + (hit.collider ? hit.collider.name : "none"));
+#endif
+		thorLane = lane;
+		try
+		{
+			OnPress(true);
+			if (FollowFinger) OnPress(false);
+		}
+		finally
+		{
+			thorLane = -1;
+			if (FollowFinger)
+			{
+				FollowFinger = false;
+				landscapeMgr.enableDragLandscapeCard = true;
+				ReturnCard();
+			}
+		}
+		return landscapeMgr.populatedLandscapeCount > before;
+	}
+#endif
+
 	private void OnPress(bool pressed)
 	{
 		if (Time.timeScale != 0f && !UICamera.useInputEnabler)
@@ -89,7 +144,22 @@ public class CWLandscapeCardDragOld : MonoBehaviour
 	private void PlaceLandscape()
 	{
 		FollowFinger = false;
-		if ((double)Input.mousePosition.y < (double)Screen.height * 0.5)
+		Vector3 release = Input.mousePosition;
+#if UNITY_ANDROID && !UNITY_EDITOR
+		if (thorLane >= 0)
+		{
+			// The original release code divides the upper half into screen quarters.
+			release = new Vector3((thorLane + .5f) * Screen.width / 4f, Screen.height * .67f, 0f);
+			var lane = landscapeMgr.player1LandscapeLanes[thorLane];
+			if (GameCamera && lane)
+			{
+				Vector3 position = lane.transform.position;
+				position.y = 0f; // Match the original drag plane above the board.
+				ShowOnTable(position);
+			}
+		}
+#endif
+		if ((double)release.y < (double)Screen.height * 0.5)
 		{
 			ReturnCard();
 			return;
@@ -101,7 +171,7 @@ public class CWLandscapeCardDragOld : MonoBehaviour
 		bool flag = false;
 		for (int i = 0; i < 4; i++)
 		{
-			if (!(Input.mousePosition.x < (float)Screen.width * array[i]))
+			if (!(release.x < (float)Screen.width * array[i]))
 			{
 				continue;
 			}
@@ -170,15 +240,7 @@ public class CWLandscapeCardDragOld : MonoBehaviour
 			Vector3 worldPos;
 			if (raycast(Input.mousePosition, out worldPos))
 			{
-				cardRoot.parent = null;
-				if (cardRoot.gameObject.layer != GameCamera.gameObject.layer)
-				{
-					NGUITools.SetLayer(cardRoot.gameObject, GameCamera.gameObject.layer);
-				}
-				cardRoot.gameObject.BroadcastMessage("ParentHasChanged", SendMessageOptions.DontRequireReceiver);
-				cardRoot.position = worldPos;
-				cardRoot.localScale = new Vector3(0.02f, 0.02f, 0.02f);
-				cardRoot.localEulerAngles = new Vector3(90f, 90f, 0f);
+				ShowOnTable(worldPos);
 			}
 			else
 			{
@@ -193,6 +255,19 @@ public class CWLandscapeCardDragOld : MonoBehaviour
 				}
 			}
 		}
+	}
+
+	private void ShowOnTable(Vector3 worldPos)
+	{
+		cardRoot.parent = null;
+		if (cardRoot.gameObject.layer != GameCamera.gameObject.layer)
+		{
+			NGUITools.SetLayer(cardRoot.gameObject, GameCamera.gameObject.layer);
+		}
+		cardRoot.gameObject.BroadcastMessage("ParentHasChanged", SendMessageOptions.DontRequireReceiver);
+		cardRoot.position = worldPos;
+		cardRoot.localScale = new Vector3(0.02f, 0.02f, 0.02f);
+		cardRoot.localEulerAngles = new Vector3(90f, 90f, 0f);
 	}
 
 	private void RestoreCardRoot()

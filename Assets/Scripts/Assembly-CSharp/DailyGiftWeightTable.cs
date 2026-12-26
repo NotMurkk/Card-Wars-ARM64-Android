@@ -15,7 +15,8 @@ internal class DailyGiftWeightTable
 
 	public int Pick()
 	{
-		int rnum = Random.Range(1, totalWeight);
+		// Integer Range excludes the upper bound. Include the last weighted slot.
+		int rnum = Random.Range(0, totalWeight) + 1;
 		DailyGiftWeightPair dailyGiftWeightPair = weights.Find((DailyGiftWeightPair p) => rnum <= p.weight);
 		if (dailyGiftWeightPair == null)
 		{

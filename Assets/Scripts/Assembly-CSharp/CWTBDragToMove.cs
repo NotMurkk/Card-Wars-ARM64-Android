@@ -308,7 +308,7 @@ public class CWTBDragToMove : MonoBehaviour
 		return true;
 	}
 
-	private bool ThorCanTarget(int lane)
+	internal bool ThorCanTarget(int lane)
 	{
 		return lane >= 0 && lane < 4 && ThorCanSelect() && thorSelection == tapScript.card &&
 			tapScript.selected && lane < handCtlr.laneColliders.Length && handCtlr.laneColliders[lane];

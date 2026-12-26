@@ -39,6 +39,23 @@ internal static class AnnualEvents
             && now < Project(end.Value, now.Year);
     }
 
+    // 2024 is the last complete premium calendar in db_GachaSchedule.
+    // Project the end by the same number of years as the start. This keeps
+    // the December–January interval intact even on January 1.
+    public static bool RepeatChest(DateTime start, DateTime end, DateTime now,
+                                   out DateTime activeStart, out DateTime activeEnd)
+    {
+        activeStart = activeEnd = default(DateTime);
+        const int calendarYear = 2024;
+        if (start.Year != calendarYear || now.Year <= calendarYear || end <= start) return false;
+        int years = now.Year - calendarYear;
+        if (start.AddYears(years) > now) years--;
+        if (years <= 0 || end.Year + years > DateTime.MaxValue.Year) return false;
+        activeStart = start.AddYears(years);
+        activeEnd = end.AddYears(years);
+        return activeStart <= now && now < activeEnd;
+    }
+
     public static bool IsFestival(string party)
     {
         return party == "party_halloween" || party == "party_holiday";

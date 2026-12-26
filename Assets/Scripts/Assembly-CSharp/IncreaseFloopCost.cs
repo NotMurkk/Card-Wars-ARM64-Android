@@ -21,7 +21,7 @@ public class IncreaseFloopCost : CreatureScript
 
 	public override bool DoResult(CardScript target)
 	{
-		base.GameInstance.AddFloopCostMod(base.Owner, base.Data.Form.BaseVal1);
+		base.GameInstance.AddFloopCostMod(!base.Owner, base.Data.Form.BaseVal1);
 		return true;
 	}
 }

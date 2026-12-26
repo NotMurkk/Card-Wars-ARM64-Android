@@ -46,6 +46,29 @@ public class UIGeometry
 		}
 	}
 
+	// The same labels can be invalidated by layout managers every frame.
+	// Hash what is actually being submitted, rather than the invalidation count.
+	internal int SecondaryFingerprint()
+	{
+		unchecked
+		{
+			int value = mRtpVerts.size;
+			int length = Mathf.Min(mRtpVerts.size, Mathf.Min(uvs.size, cols.size));
+			for (int i = 0; i < length; i++)
+			{
+				Vector3 v = mRtpVerts.buffer[i];
+				Vector2 uv = uvs.buffer[i];
+				Color32 c = cols.buffer[i];
+				value = value * 31 + Mathf.RoundToInt(v.x * 1024f);
+				value = value * 31 + Mathf.RoundToInt(v.y * 1024f);
+				value = value * 31 + Mathf.RoundToInt(v.z * 1024f);
+				value = value * 31 + uv.GetHashCode();
+				value = value * 31 + (c.r | c.g << 8 | c.b << 16 | c.a << 24);
+			}
+			return value;
+		}
+	}
+
 	public void ApplyTransform(Matrix4x4 widgetToPanel)
 	{
 		if (verts.size > 0)

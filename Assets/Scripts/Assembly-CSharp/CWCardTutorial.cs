@@ -97,12 +97,15 @@ public class CWCardTutorial : MonoBehaviour
 			}
 		}
 		if (Input.GetMouseButtonDown(0))
+			TutorialTap();
+	}
+
+	internal void TutorialTap()
+	{
+		UIInputEnabler uIInputEnabler = base.gameObject.GetComponent(typeof(UIInputEnabler)) as UIInputEnabler;
+		if (!UICamera.useInputEnabler || (uIInputEnabler != null && uIInputEnabler.inputEnabled))
 		{
-			UIInputEnabler uIInputEnabler = base.gameObject.GetComponent(typeof(UIInputEnabler)) as UIInputEnabler;
-			if (!UICamera.useInputEnabler || (uIInputEnabler != null && uIInputEnabler.inputEnabled))
-			{
-				Clicked();
-			}
+			Clicked();
 		}
 	}
 

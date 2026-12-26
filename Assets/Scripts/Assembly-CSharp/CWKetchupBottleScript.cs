@@ -139,6 +139,14 @@ public class CWKetchupBottleScript : MonoBehaviour
 
 	private void Update()
 	{
+#if UNITY_ANDROID && !UNITY_EDITOR
+		// Reconnecting a second display cancels an unfinished upper swipe.
+		if (activeFinger != null && ThorRouted)
+		{
+			activeFinger = null;
+			dragging = false;
+		}
+#endif
 		if (!Spin)
 		{
 			return;
@@ -258,6 +266,10 @@ public class CWKetchupBottleScript : MonoBehaviour
 
 	private bool ShouldDisableInput(GameObject selection)
 	{
+#if UNITY_ANDROID && !UNITY_EDITOR
+		// FingerGestures uses its own world raycaster outside NGUI.
+		if (ThorRouted) return true;
+#endif
 		if (UICamera.useInputEnabler)
 		{
 			UIInputEnabler uIInputEnabler = ((!(selection == null)) ? selection.GetComponent<UIInputEnabler>() : null);
@@ -319,13 +331,7 @@ public class CWKetchupBottleScript : MonoBehaviour
 			if (dragging)
 			{
 				Vector2 vector = GameCamera.WorldToScreenPoint(targetSpinner.spinner.position);
-				Vector2 vector2 = UICamera.lastTouchPosition - vector;
-				Vector2 vector3 = prevDragPos - vector;
-				float num = Mathf.Atan2(vector2.y, vector2.x) * 57.29578f;
-				float num2 = Mathf.Atan2(vector3.y, vector3.x) * 57.29578f;
-				float num3 = num - num2;
-				GetComponent<Rigidbody>().angularVelocity = new Vector3(GetComponent<Rigidbody>().angularVelocity.x, GetComponent<Rigidbody>().angularVelocity.y - num3 * SPIN_ANGLE_SCALE, GetComponent<Rigidbody>().angularVelocity.z);
-				CheckSpin();
+				SpinDrag(prevDragPos - vector, UICamera.lastTouchPosition - vector);
 			}
 			else if ((UICamera.lastTouchPosition - dragStartPos).sqrMagnitude > DRAG_DISTANCE * DRAG_DISTANCE)
 			{
@@ -333,6 +339,24 @@ public class CWKetchupBottleScript : MonoBehaviour
 			}
 			prevDragPos = UICamera.lastTouchPosition;
 		}
+	}
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+	private bool ThorRouted => UICamera.MovedToSecondary != null && UICamera.MovedToSecondary(gameObject);
+
+	internal bool ThorCanSpin => !Spin && !done && activeFinger == null && targetSpinner != null &&
+		targetSpinner.spinner.gameObject.activeInHierarchy && spinButton && spinButton.activeInHierarchy;
+#endif
+
+	internal void SpinDrag(Vector2 previous, Vector2 current)
+	{
+		float angle = Mathf.Atan2(current.y, current.x) * 57.29578f;
+		float prior = Mathf.Atan2(previous.y, previous.x) * 57.29578f;
+		Rigidbody body = GetComponent<Rigidbody>();
+		Vector3 velocity = body.angularVelocity;
+		velocity.y -= (angle - prior) * SPIN_ANGLE_SCALE;
+		body.angularVelocity = velocity;
+		CheckSpin();
 	}
 
 	public void OnPress(bool isDown)

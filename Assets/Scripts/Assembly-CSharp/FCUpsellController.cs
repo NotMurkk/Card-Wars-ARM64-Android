@@ -23,6 +23,12 @@ public class FCUpsellController : MonoBehaviour
 
 	private void OnEnable()
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			AllowPurchase = false;
+			if (FCPrice != null) FCPrice.text = "Unavailable offline";
+			return;
+		}
 		AllowPurchase = true;
 		PurchaseManager instance = Singleton<PurchaseManager>.Instance;
 		if (!instance.HasServerProductData)
@@ -48,7 +54,7 @@ public class FCUpsellController : MonoBehaviour
 		{
 			FCUpsellTweenShow.Play(true);
 		}
-		Singleton<AnalyticsManager>.Instance.LogFCSellOpen();
+		if (!ThorProfile.LocalPlay) Singleton<AnalyticsManager>.Instance.LogFCSellOpen();
 	}
 
 	public void HidePanel()
@@ -66,7 +72,7 @@ public class FCUpsellController : MonoBehaviour
 		{
 			FCButton.SendMessage("LaunchFCDemo");
 		}
-		Singleton<AnalyticsManager>.Instance.LogFCDemoReplay();
+		if (!ThorProfile.LocalPlay) Singleton<AnalyticsManager>.Instance.LogFCDemoReplay();
 	}
 
 	private void UpdatePrice()
@@ -90,6 +96,7 @@ public class FCUpsellController : MonoBehaviour
 
 	public void PurchaseFC()
 	{
+		if (ThorProfile.LocalPlay) return;
 		if (AllowPurchase)
 		{
 			TFUtils.DebugLog("Clicked on FC Purchase button, starting purchase of " + PurchaseID, GetType().ToString());

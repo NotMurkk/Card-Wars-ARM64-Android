@@ -174,7 +174,9 @@ public class GameState
 
 	public int CurrentMagicPoints { get; set; }
 
-	public int ExtraMagicPoints { get; set; }
+	// Bad Rose pays at the caster's next turn start, independently of any
+	// end-of-turn BonusPoints and even if the original creature has left play.
+	private readonly int[] pendingRedrawBonus = new int[MAX_PLAYERS];
 
 	public static GameState Instance
 	{
@@ -226,7 +228,27 @@ public class GameState
 
 	public void ResetExtraMagicPoints()
 	{
-		ExtraMagicPoints = 0;
+		Array.Clear(pendingRedrawBonus, 0, pendingRedrawBonus.Length);
+	}
+
+	public bool HasRedrawBonus(PlayerType player)
+	{
+		return pendingRedrawBonus[(int)player] > 0;
+	}
+
+	public bool TryQueueRedrawBonus(PlayerType player, int points)
+	{
+		if (points <= 0 || HasRedrawBonus(player)) return false;
+		pendingRedrawBonus[(int)player] = points;
+		return true;
+	}
+
+	public void ApplyRedrawBonus(PlayerType player)
+	{
+		int points = pendingRedrawBonus[(int)player];
+		if (points == 0) return;
+		pendingRedrawBonus[(int)player] = 0;
+		SetMagicPoints(player, GetMagicPoints(player) + points);
 	}
 
 	public static void FullReset()
@@ -679,7 +701,7 @@ public class GameState
 	{
 		Deck deck = Decks[(int)player];
 		List<CardItem> list = Hands[(int)player];
-		if (list.Count >= 7 || deck.CardCount() <= 0)
+		if (list.Count >= MAX_HAND || deck.CardCount() <= 0)
 		{
 			return;
 		}
@@ -722,8 +744,35 @@ public class GameState
 
 	public void PlaceCardInHand(PlayerType player, CardItem card)
 	{
+		// A card already removed from the board has no pile to fall back to.
+		// Follow ReturnCreatures' rule when an effect fills the last slot.
+		MoveCardToHand(player, card, null);
+	}
+
+	internal void MoveCardToHand(PlayerType player, CardItem card, List<CardItem> source)
+	{
+		// A cloned opponent deck shares card references. For pile transfers,
+		// successful removal from the source proves ownership.
 		List<CardItem> list = Hands[(int)player];
+		if (card == null || (source == null && list.Contains(card)))
+		{
+			return;
+		}
 		int count = list.Count;
+		if (count >= MAX_HAND)
+		{
+			if (source == null && !GetDiscardPile(player).Contains(card))
+			{
+				DiscardCard(player, card);
+			}
+			return;
+		}
+		// Leave a full hand's source untouched. Only the first death effect or
+		// discard selection to claim this particular card can receive it.
+		if (source != null && !source.Remove(card))
+		{
+			return;
+		}
 		list.Add(card);
 		if (player == PlayerType.User)
 		{
@@ -814,7 +863,7 @@ public class GameState
 		}
 		if (cardItem != null)
 		{
-			PlaceCardInHand(player, cardItem);
+			MoveCardToHand(player, cardItem, list);
 		}
 	}
 
@@ -1885,6 +1934,7 @@ public class GameState
 
 	public void StartTurn(PlayerType player)
 	{
+		ApplyRedrawBonus(player);
 		SpellsCast[(int)player] = 0;
 		CreaturesSummoned[(int)player] = 0;
 		CreaturesRemoved[(int)player] = 0;
@@ -1984,6 +2034,12 @@ public class GameState
 		EndVFX(player, "BlockSpell");
 	}
 
+	public void ResetTurnFloopCosts(PlayerType player)
+	{
+		FloopCostMods[(int)player] = 0;
+		FlatFloopCost[(int)player] = -1;
+	}
+
 	public void EndTurn(PlayerType player)
 	{
 		if (GameData.FirstPlayer - 1 == (int)player)
@@ -1998,8 +2054,7 @@ public class GameState
 		BonusPoints[(int)player] = 0;
 		FloopCountTurn[(int)player] = 0;
 		Discounts[(int)player].Clear();
-		FloopCostMods[(int)player] = 0;
-		FlatFloopCost[(int)player] = -1;
+		ResetTurnFloopCosts(player);
 		ATKPenalty[(int)player] = 0;
 		ResetCasting(player);
 		CanPlay[(int)player] = true;

@@ -5,6 +5,7 @@ public class CWLeaderCardAnimator : MonoBehaviour
 {
 	private void OnEnable()
 	{
+		ThorRewardPrompt.Begin(this);
 		GetWaitTimeFromPlayTween(0);
 		StartCoroutine(WaitThenMoveAway());
 	}
@@ -15,16 +16,22 @@ public class CWLeaderCardAnimator : MonoBehaviour
 		yield return StartCoroutine(WaitForKeyPress());
 		float waitTime = GetWaitTimeFromPlayTween(1);
 		yield return new WaitForSeconds(waitTime);
-		MapControllerBase.GetInstance().resumeFlag = true;
+		// Dungeon rewards share this animator without a quest map to resume.
+		MapControllerBase map = MapControllerBase.GetInstance();
+		if (!ThorProfile.LocalPlay || map != null)
+		{
+			map.resumeFlag = true;
+		}
 		base.gameObject.SetActive(false);
 	}
 
 	private IEnumerator WaitForKeyPress()
 	{
+		ThorRewardPrompt.Begin(this, true);
 		bool keyPressed = false;
 		while (!keyPressed)
 		{
-			if (Input.GetMouseButtonDown(0))
+			if (ThorRewardPrompt.Accept(this))
 			{
 				yield return null;
 				break;

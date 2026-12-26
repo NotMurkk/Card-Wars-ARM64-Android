@@ -85,6 +85,14 @@ public class CalendarGiftDataManager : ILoadable
 				TFUtils.WarnLog("CalendarGiftDataManager: Error parsing calender gift entry '" + currentDayIndex + "'. Treat the entry as default calendar gift.");
 				gift = kEmptyGiftTemplate;
 			}
+			int coins = LocalGiftAward.CoinReplacement(gift.GiftType, gift.Quantity);
+			if (coins > 0)
+			{
+				gift.GiftType = "Coins";
+				gift.Quantity = coins;
+				gift.Name = "!!DAILY_GIFT_COINS";
+				gift.Icon = "UI_Coin_Icon";
+			}
 			if (!GiftData.ContainsKey(gift.Group))
 			{
 				GiftData[gift.Group] = new List<CalendarGift>();

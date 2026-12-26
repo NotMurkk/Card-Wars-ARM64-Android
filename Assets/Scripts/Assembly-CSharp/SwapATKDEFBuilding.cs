@@ -1,104 +1,27 @@
-using System.Collections.Generic;
-
 public class SwapATKDEFBuilding : BuildingScript
 {
-	private static CreatureScript BestCandidateForSwap(CWList<Lane> Candidates, PlayerType player)
-	{
-		List<CreatureScript> list = CardScript.LanesToCreatures(Candidates);
-		List<CreatureScript> list2 = new List<CreatureScript>();
-		List<CreatureScript> list3 = new List<CreatureScript>();
-		List<CreatureScript> list4 = new List<CreatureScript>();
-		List<CreatureScript> list5 = new List<CreatureScript>();
-		List<CreatureScript> list6 = new List<CreatureScript>();
-		List<CreatureScript> list7 = null;
-		foreach (CreatureScript item in list)
-		{
-			if (item.Enemy == null)
-			{
-				if (!item.CanWin)
-				{
-					if (item.DEF >= GameState.Instance.GetHealth(!player))
-					{
-						list2.Add(item);
-					}
-					else if (item.DEF > item.ATK)
-					{
-						list3.Add(item);
-					}
-				}
-			}
-			else if (item.InDanger && !item.Enemy.InDanger)
-			{
-				if (item.DEF >= item.Enemy.Health || item.ATK - item.Damage > item.Enemy.ATK)
-				{
-					list4.Add(item);
-				}
-				else
-				{
-					list6.Add(item);
-				}
-			}
-			else if (!item.Enemy.InDanger && item.DEF >= item.Enemy.Health)
-			{
-				list5.Add(item);
-			}
-		}
-		list7 = ((list2.Count > 0) ? list2 : ((list4.Count > 0) ? list4 : ((list5.Count > 0) ? list5 : ((list3.Count <= 0) ? list : list3))));
-		CreatureScript creatureScript = null;
-		CreatureScript creatureScript2 = null;
-		foreach (CreatureScript item2 in list7)
-		{
-			if (!list6.Contains(item2))
-			{
-				if (creatureScript == null)
-				{
-					creatureScript = item2;
-				}
-				else if (item2.DEF > creatureScript.DEF)
-				{
-					creatureScript = item2;
-				}
-			}
-			if (creatureScript2 == null)
-			{
-				creatureScript2 = item2;
-			}
-			if (item2.DEF > creatureScript2.DEF)
-			{
-				creatureScript2 = item2;
-			}
-		}
-		if (creatureScript == null)
-		{
-			creatureScript = creatureScript2;
-		}
-		return creatureScript;
-	}
+	private CreatureScript affected;
+	private int attackDelta;
+	private float attackFactor, defenseFactor;
 
-	private static CWList<Lane> AIStaticSelection(PlayerType player)
-	{
-		CWList<Lane> cWList = new CWList<Lane>();
-		GameState instance = GameState.Instance;
-		for (int i = 0; i < 4; i++)
-		{
-			Lane lane = instance.GetLane(player, i);
-			if (lane.HasCreature())
-			{
-				cWList.Add(lane);
-			}
-		}
-		return cWList;
-	}
+	// Destroy, move and sacrifice scoring temporarily remove the building,
+	// then re-enter with effects suppressed. Preserve any buffs gained since
+	// it was built instead of swapping those buffs to the other stat.
+	private CreatureScript suspended;
+	private int savedAttackMod, savedDefenseMod;
+	private float savedAttackFactor, savedDefenseFactor;
 
 	public new static int EvaluateLanePlacement(PlayerType player, Lane lane, CardItem item)
 	{
-		CWList<Lane> candidates = AIStaticSelection(player);
-		CreatureScript creatureScript = BestCandidateForSwap(candidates, player);
 		CardScript.ResetMods();
-		if (creatureScript != null)
+		CreatureScript creature = lane.GetCreature();
+		if (creature != null)
 		{
-			CardScript.LaneMods[(int)player, creatureScript.CurrentLane.Index].ATK = creatureScript.DEF - creatureScript.ATK;
-			CardScript.LaneMods[(int)player, creatureScript.CurrentLane.Index].DEF = creatureScript.ATK - creatureScript.DEF;
+			// The ATK getter mutates negative modifiers. Probes must be read-only.
+			int attack = (int)((creature.Data.ATK + creature.ATKMod) * creature.ATKFactor);
+			int defense = creature.DEF;
+			CardScript.LaneMods[(int)player, lane.Index].ATK = System.Math.Max(0, defense) - System.Math.Max(0, attack);
+			CardScript.LaneMods[(int)player, lane.Index].DEF = attack - defense;
 		}
 		CardScript.APMods[(int)player] = -item.Form.DetermineCost(player);
 		return CardScript.ScoreBoard(player);
@@ -106,47 +29,73 @@ public class SwapATKDEFBuilding : BuildingScript
 
 	public override void OnCardEnterPlay(CardScript script)
 	{
-		if (script == this)
+		CreatureScript creature = CurrentLane.GetCreature();
+		if (script != this && script != creature) return;
+		if (creature == null || creature.Owner != Owner || creature.CurrentLane != CurrentLane)
 		{
-			if (base.CurrentLane.HasCreature())
-			{
-				CreatureScript creature = base.CurrentLane.GetCreature();
-				int baseATK = creature.Data.Form.BaseATK;
-				int baseDEF = creature.Data.Form.BaseDEF;
-				int aTK = creature.ATK;
-				int aTKMod = creature.DEF - baseATK;
-				creature.ATKMod = aTKMod;
-				aTKMod = aTK - baseDEF;
-				creature.DEFMod = aTKMod;
-				TriggerEffects();
-			}
+			if (script == this) suspended = null;
+			return;
 		}
-		else if (script.Data.Form.Type == CardType.Creature && script.CurrentLane == base.CurrentLane && script.Owner == base.Owner)
+		if (affected == creature) return;
+		if (affected != null) RemoveSwap();
+
+		// A new status while detached is a fresh swap, not a probe rollback.
+		if (!trigger && script == this && suspended == creature &&
+			creature.ATKMod == savedAttackMod - attackDelta && creature.DEFMod == savedDefenseMod + attackDelta &&
+			creature.ATKFactor == RestoreFactor(savedAttackFactor, defenseFactor, attackFactor) &&
+			creature.DEFFactor == RestoreFactor(savedDefenseFactor, attackFactor, defenseFactor))
 		{
-			CreatureScript creature2 = base.CurrentLane.GetCreature();
-			int baseATK2 = creature2.Data.Form.BaseATK;
-			int baseDEF2 = creature2.Data.Form.BaseDEF;
-			int aTK2 = creature2.ATK;
-			int aTKMod2 = creature2.DEF - baseATK2;
-			creature2.ATKMod = aTKMod2;
-			aTKMod2 = aTK2 - baseDEF2;
-			creature2.DEFMod = aTKMod2;
-			TriggerEffects();
+			creature.ATKMod = savedAttackMod;
+			creature.DEFMod = savedDefenseMod;
+			creature.ATKFactor = savedAttackFactor;
+			creature.DEFFactor = savedDefenseFactor;
 		}
+		else
+		{
+			// Swap the unrounded level-scaled stats and their factors as pairs.
+			// Reading the displayed integers here would bake in status rounding.
+			attackDelta = (creature.Data.DEF + creature.DEFMod) - (creature.Data.ATK + creature.ATKMod);
+			attackFactor = creature.ATKFactor;
+			defenseFactor = creature.DEFFactor;
+			creature.ATKMod += attackDelta;
+			creature.DEFMod -= attackDelta;
+			creature.ATKFactor = defenseFactor;
+			creature.DEFFactor = attackFactor;
+		}
+		suspended = null;
+		affected = creature;
+		TriggerEffects();
 	}
 
 	public override void OnCardLeftPlay(CardScript script)
 	{
-		if (script == this && base.CurrentLane.HasCreature())
+		if (affected == null || (script != this && script != affected)) return;
+		if (script == this)
 		{
-			CreatureScript creature = base.CurrentLane.GetCreature();
-			int baseATK = script.Data.Form.BaseATK;
-			int baseDEF = script.Data.Form.BaseDEF;
-			int aTK = creature.ATK;
-			int aTKMod = creature.DEF - baseATK;
-			creature.ATKMod = aTKMod;
-			aTKMod = aTK - baseDEF;
-			creature.DEFMod = aTKMod;
+			suspended = affected;
+			savedAttackMod = affected.ATKMod;
+			savedDefenseMod = affected.DEFMod;
+			savedAttackFactor = affected.ATKFactor;
+			savedDefenseFactor = affected.DEFFactor;
 		}
+		RemoveSwap();
+	}
+
+	private void RemoveSwap()
+	{
+		// Undo only this building's changes. Buffs and debuffs applied later
+		// stay on the stat they targeted, and damage stays on the creature.
+		affected.ATKMod -= attackDelta;
+		affected.DEFMod += attackDelta;
+		affected.ATKFactor = RestoreFactor(affected.ATKFactor, defenseFactor, attackFactor);
+		affected.DEFFactor = RestoreFactor(affected.DEFFactor, attackFactor, defenseFactor);
+		affected = null;
+	}
+
+	private static float RestoreFactor(float current, float applied, float original)
+	{
+		if (original == applied) return current;
+		if (current == applied || applied == 0f) return original;
+		return original * (current / applied);
 	}
 }

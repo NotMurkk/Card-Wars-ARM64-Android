@@ -16,7 +16,7 @@ public class UpsightMonoBehavior : MonoBehaviour
 
 	private void Start()
 	{
-		if (Application.identifier == "io.notmurkk.cardwars.thor") return;
+		if (ThorRuntime.LocalPlay) return;
 		Upsight.init(androidAppToken, androidAppSecret, gcmProjectNumber);
 		Upsight.requestAppOpen();
 		if (registerForPushNotifications)

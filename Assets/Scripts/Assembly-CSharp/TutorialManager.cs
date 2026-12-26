@@ -73,7 +73,7 @@ public class TutorialManager : ILoadable
 			info.Pointer2.Layer = TFUtils.LoadString(dict, "PointerLayer2", string.Empty);
 			info.PointerTargetMax = TFUtils.LoadString(dict, "PointerTargetMax", string.Empty);
 			info.Title = TFUtils.LoadString(dict, "Title", string.Empty);
-			info.Text = TFUtils.LoadLocalizedString(dict, "Text", string.Empty);
+			info.Text = LocalBattleGuidance.Message(info.TutorialID, TFUtils.LoadLocalizedString(dict, "Text", string.Empty));
 			info.AddKeys = TFUtils.LoadInt(dict, "AddKeys", 0);
 			info.TextWidth = TFUtils.LoadInt(dict, "Text Width", 0);
 			info.Button1.ButtonText = TFUtils.LoadString(dict, "Button Text", string.Empty);

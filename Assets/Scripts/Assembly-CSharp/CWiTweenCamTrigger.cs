@@ -52,6 +52,14 @@ public class CWiTweenCamTrigger : MonoBehaviour
 	public void PlayCam()
 	{
 		Initialize();
+		if (gameCameraTarget != null && tweenName != string.Empty)
+		{
+			CWMenuCameraTarget target = gameCameraTarget.GetComponent<CWMenuCameraTarget>();
+			if (target != null && target.TryPlayBoardView(gameCamera, tweenName, followFlag))
+			{
+				return;
+			}
+		}
 		if (gameCamera != null && tweenName != string.Empty)
 		{
 			iTweenEvent @event = iTweenEvent.GetEvent(gameCamera, tweenName);

@@ -20,6 +20,11 @@ public class CWDeckDeckSort : MonoBehaviour
 
 	public CWDeckDeckCards GridScript;
 
+	private void OnEnable()
+	{
+		if (currentSort == ButtonEnum.MP) CWDeckSortButton.ShowMagicCost(transform);
+	}
+
 	public void OnClick()
 	{
 		switch (currentSort)

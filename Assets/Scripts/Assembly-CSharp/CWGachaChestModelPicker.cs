@@ -22,7 +22,11 @@ public class CWGachaChestModelPicker : MonoBehaviour
 
 	private void OnEnable()
 	{
-		PartyInfo currentPartyInfo = GachaManager.Instance.GetCurrentPartyInfo();
+		RefreshParty(GachaManager.Instance.GetCurrentPartyInfo());
+	}
+
+	internal void RefreshParty(PartyInfo currentPartyInfo)
+	{
 		bool flag = false;
 		foreach (ModelVariation variation in Variations)
 		{
@@ -51,7 +55,10 @@ public class CWGachaChestModelPicker : MonoBehaviour
 		TFUtils.DebugLog("GachaChestModelPicker: Default to default variation - " + DefaultVariation);
 		try
 		{
-			Variations.Find((ModelVariation elem) => elem.ID == DefaultVariation).Model.SetActive(true);
+			var normal = Variations.Find((ModelVariation elem) => elem.ID == DefaultVariation);
+			normal.Model.SetActive(true);
+			if (chestLabel && !string.IsNullOrEmpty(normal.Label))
+				chestLabel.text = KFFLocalization.Get(normal.Label);
 		}
 		catch (NullReferenceException)
 		{

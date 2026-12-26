@@ -95,6 +95,21 @@ public class CWBattleEndChestController : MonoBehaviour
 	{
 		chestCount = ((earningMgr.earnedCards.Count <= 5) ? earningMgr.earnedCards.Count : 5);
 		buttonDisplayed = false;
+#if UNITY_ANDROID && !UNITY_EDITOR
+		// Chest1..3 are the far row, Chest4..5 the near row. Align a
+		// partial row before spawning, retaining the original parents for
+		// card reveals, camera targets, collection callbacks and effects.
+		if (UIPanel.OnSecondaryDisplay != null && chestSpawnPoints.Length >= 5)
+		{
+			if (chestCount == 1) AlignChest(0, 1);
+			else if (chestCount == 2)
+			{
+				AlignChest(0, 3);
+				AlignChest(1, 4);
+			}
+			else if (chestCount == 4) AlignChest(3, 1);
+		}
+#endif
 		for (int i = 0; i < chestCount; i++)
 		{
 			CardItem card = earningMgr.earnedCards[i];
@@ -133,6 +148,18 @@ public class CWBattleEndChestController : MonoBehaviour
 			awarded = false;
 		}
 	}
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+	private void AlignChest(int slot, int reference)
+	{
+		var point = chestSpawnPoints[slot];
+		var guide = chestSpawnPoints[reference];
+		if (!point || !guide || point.parent != guide.parent) return;
+		var local = point.localPosition;
+		local.z = guide.localPosition.z;
+		point.localPosition = local;
+	}
+#endif
 
 	public void PlaceCamForLoot(Vector3 pos)
 	{

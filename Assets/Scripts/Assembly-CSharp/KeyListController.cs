@@ -37,6 +37,7 @@ public class KeyListController : MonoBehaviour
 
 	public void Show()
 	{
+		if (ThorProfile.LocalPlay) currentController = null;
 		ClearList(Grid);
 		KeyRingActive = true;
 		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
@@ -47,6 +48,7 @@ public class KeyListController : MonoBehaviour
 		Dictionary<string, KeyRingItem> keyRingItems = KeyRingDataManager.Instance.GetKeyRingItems();
 		foreach (GachaKey gachaKey in instance.GachaKeys._GachaKeys)
 		{
+			if (ThorProfile.LocalPlay && !Usable(gachaKey)) continue;
 			KeyRingItem value;
 			if (keyRingItems.TryGetValue(gachaKey.Type, out value))
 			{
@@ -80,6 +82,8 @@ public class KeyListController : MonoBehaviour
 
 	public void OnAcceptKey()
 	{
+		// Thor commits the exact selected key together with its prize on Yes.
+		if (ThorProfile.LocalPlay) return;
 		if (KeyRingActive)
 		{
 			PlayerInfoScript instance = PlayerInfoScript.GetInstance();
@@ -103,10 +107,10 @@ public class KeyListController : MonoBehaviour
 
 	private void Update()
 	{
-		if (!IsEmpty() && KeyRingActive)
+		if (KeyRingActive && (ThorProfile.LocalPlay || !IsEmpty()))
 		{
 			CWGachaController instance = CWGachaController.GetInstance();
-			if (currentController == null)
+			if (currentController == null || (ThorProfile.LocalPlay && SelectedKey() == null))
 			{
 				NGUITools.SetActive(instance.yesButton, false);
 				NGUITools.SetActive(instance.noButton, true);
@@ -153,6 +157,8 @@ public class KeyListController : MonoBehaviour
 
 	private void OnSelectEvent(KeyItemController itemController)
 	{
+		if (ThorProfile.LocalPlay && (!KeyRingActive || itemController == null ||
+			!itemController.isActiveAndEnabled || itemController.keyRingItem == null)) return;
 		if (currentController != null)
 		{
 			currentController.EnableHighlight(false);
@@ -167,11 +173,32 @@ public class KeyListController : MonoBehaviour
 		NGUITools.SetActive(instance.keyWindow, true);
 		NGUITools.SetActive(instance.keyInfoBar, false);
 		instance.OpenPremiumChestWithKey = true;
+		if (ThorProfile.LocalPlay)
+		{
+			instance.yesButton.GetComponent<CWGachaOpenChest>().Offer(instance, PlayerInfoScript.GetInstance(), null, this);
+		}
+	}
+
+	private static bool Usable(GachaKey key)
+	{
+		return key != null && key.Count > 0 && !string.IsNullOrEmpty(key.Type) &&
+			KeyRingDataManager.Instance.GetKeyRingItem(key.Type) != null;
+	}
+
+	internal GachaKey SelectedKey()
+	{
+		if (!KeyRingActive || currentController == null || !currentController.isActiveAndEnabled ||
+			currentController.keyRingItem == null) return null;
+		List<GachaKey> keys = PlayerInfoScript.GetInstance().GachaKeys._GachaKeys;
+		if (keys == null) return null;
+		string type = currentController.keyRingItem.Type;
+		return keys.Find(key => Usable(key) && key.Type == type);
 	}
 
 	public bool IsEmpty()
 	{
 		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
-		return instance.GachaKeys._GachaKeys == null || instance.GachaKeys._GachaKeys.Count == 0;
+		var keys = instance.GachaKeys._GachaKeys;
+		return keys == null || (ThorProfile.LocalPlay ? !keys.Exists(Usable) : keys.Count == 0);
 	}
 }

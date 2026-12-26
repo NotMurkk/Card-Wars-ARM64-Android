@@ -62,6 +62,19 @@ public class DungeonScreenController : MonoBehaviour
 
 	private bool _keyPressed;
 
+	// The existing reward animators consume primary taps. While one is open,
+	// Thor routes a single confirm into that same interaction.
+	private static DungeonScreenController rewardOwner;
+	public static bool ThorRewardActive => rewardOwner != null;
+	private bool previousInputGate;
+
+	private void ReleaseRewardInput()
+	{
+		if (rewardOwner != this) return;
+		rewardOwner = null;
+		UICamera.useInputEnabler = previousInputGate;
+	}
+
 	private bool IsValidLevel
 	{
 		get
@@ -85,6 +98,8 @@ public class DungeonScreenController : MonoBehaviour
 		get
 		{
 			Deck currentDeck = GetCurrentDeck();
+			if (ThorProfile.LocalPlay && (currentDeck == null || currentDeck.Leader == null || currentDeck.Leader.Form == null))
+				return false;
 			return currentDeck != null && !currentDeck.Leader.Form.FCWorld;
 		}
 	}
@@ -101,6 +116,7 @@ public class DungeonScreenController : MonoBehaviour
 
 	private void OnDisable()
 	{
+		ReleaseRewardInput();
 		StartButtonEnabled = false;
 		InfoLabel.text = string.Empty;
 	}
@@ -214,7 +230,11 @@ public class DungeonScreenController : MonoBehaviour
 					{
 						sprite.spriteName = "uiButtonGreen";
 						sprite.type = UISprite.Type.Sliced;
+						label.gameObject.SetActive(true);
+						caption.enabled = true;
+						caption.depth = 9;
 						caption.pivot = UIWidget.Pivot.Center;
+						caption.text = KFFLocalization.Get("!!QM_F_PLAY");
 						label.localPosition = new Vector3(bg.localPosition.x, bg.localPosition.y, label.localPosition.z);
 					}
 				}
@@ -301,6 +321,11 @@ public class DungeonScreenController : MonoBehaviour
 	{
 		if (widgetStage == null || widgetStage.StageUnavailable) return false;
 		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
+		if (ThorProfile.LocalPlay && (!IsValidLevel || !IsValidHero))
+		{
+			UpdateLabels();
+			return false;
+		}
 		Deck selectedDeckCopy = instance.GetSelectedDeckCopy();
 		if (!ThorProfile.LocalPlay && instance.Stamina < widgetStage.Stage.HeartCost)
 		{
@@ -312,10 +337,16 @@ public class DungeonScreenController : MonoBehaviour
 		}
 		if (selectedDeckCopy.CardCount() < ParametersManager.Instance.Min_Cards_In_Deck)
 		{
+			if (ThorProfile.LocalPlay && InfoLabel != null)
+				InfoLabel.text = string.Format(KFFLocalization.Get("!!FORMAT_DECK_CONTAINS_LESS_THAN"),
+					instance.SelectedDeck + 1, ParametersManager.Instance.Min_Cards_In_Deck);
 			return false;
 		}
 		if (selectedDeckCopy.CardCount() > selectedDeckCopy.Leader.RankValues.DeckMaxSize)
 		{
+			if (ThorProfile.LocalPlay && InfoLabel != null)
+				InfoLabel.text = string.Format(KFFLocalization.Get("!!FORMAT_DECK_CAN_ONLY_HOLD"),
+					instance.SelectedDeck + 1, selectedDeckCopy.Leader.Form.Name, selectedDeckCopy.Leader.RankValues.DeckMaxSize);
 			return false;
 		}
 		if (instance.DeckManager.CardCount() > instance.MaxInventory)
@@ -345,8 +376,13 @@ public class DungeonScreenController : MonoBehaviour
 		QuestData qd = QuestManager.Instance.GetDungeonQuest(questId);
 		if (qd != null)
 		{
+			if (ThorProfile.LocalPlay)
+			{
+				rewardOwner = this;
+				previousInputGate = UICamera.useInputEnabler;
+			}
 			UICamera.useInputEnabler = true;
-			if (qd.StaminaAwarded != 0 && result.newlyCleared)
+			if (!ThorProfile.LocalPlay && qd.StaminaAwarded != 0 && result.newlyCleared)
 			{
 				yield return StartCoroutine(HeartEarningSequence());
 			}
@@ -367,7 +403,8 @@ public class DungeonScreenController : MonoBehaviour
 			{
 				playerStats.holdUpdateFlag = false;
 			}
-			UICamera.useInputEnabler = false;
+			if (ThorProfile.LocalPlay) ReleaseRewardInput();
+			else UICamera.useInputEnabler = false;
 		}
 	}
 
@@ -375,6 +412,12 @@ public class DungeonScreenController : MonoBehaviour
 	{
 		SLOTGameSingleton<SLOTAudioManager>.GetInstance().PlayOneShot(heartEarnedSound);
 		heartEarnedPanel.SetActive(true);
+		if (ThorProfile.LocalPlay)
+		{
+			// Let DungeonMapFlyGem finish its own delay, tap and exit tween.
+			while (heartEarnedPanel != null && heartEarnedPanel.activeInHierarchy) yield return null;
+			yield break;
+		}
 		_keyPressed = false;
 		yield return StartCoroutine(WaitForKeyPress());
 		yield return new WaitForSeconds(3f);
@@ -391,6 +434,11 @@ public class DungeonScreenController : MonoBehaviour
 			leaderAbility.text = leader.Desc.Replace("<val1>", leader.BaseVal1.ToString());
 			SLOTGameSingleton<SLOTAudioManager>.GetInstance().PlayOneShot(leaderAquiredSound);
 			leaderCardPanel.SetActive(true);
+			if (ThorProfile.LocalPlay)
+			{
+				while (leaderCardPanel != null && leaderCardPanel.activeInHierarchy) yield return null;
+				yield break;
+			}
 			_keyPressed = false;
 			yield return StartCoroutine(WaitForKeyPress());
 		}
@@ -403,6 +451,11 @@ public class DungeonScreenController : MonoBehaviour
 		recipeTypeLabel.text = KFFLocalization.Get("!!" + cd.Type.ToString().ToUpper());
 		SLOTGameSingleton<SLOTAudioManager>.GetInstance().PlayOneShot(leaderAquiredSound);
 		recipeAquiredPanel.SetActive(true);
+		if (ThorProfile.LocalPlay)
+		{
+			while (recipeAquiredPanel != null && recipeAquiredPanel.activeInHierarchy) yield return null;
+			yield break;
+		}
 		yield return StartCoroutine(WaitForKeyPress());
 	}
 
@@ -421,6 +474,7 @@ public class DungeonScreenController : MonoBehaviour
 
 	private Deck GetCurrentDeck()
 	{
+		if (ThorProfile.LocalPlay) return PlayerInfoScript.GetInstance().GetSelectedDeck();
 		Deck result = null;
 		if (CWDeckController.GetInstance() != null)
 		{

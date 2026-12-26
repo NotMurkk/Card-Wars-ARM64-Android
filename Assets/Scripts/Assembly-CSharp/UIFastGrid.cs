@@ -26,6 +26,15 @@ public class UIFastGrid : MonoBehaviour
 
 	private int numItems;
 
+	internal int BoundCount => isInitialized ? numItems : -1;
+
+	internal void ReflowBoundItems()
+	{
+		// Reuse the filtered ordering and callbacks without querying a save again.
+		if (deckViewport && isInitialized && isActiveAndEnabled)
+			Initialize(itemData, getPrefab, fillItem);
+	}
+
 	private List<object> itemData;
 
 	private PrefabCallback getPrefab;
@@ -35,6 +44,12 @@ public class UIFastGrid : MonoBehaviour
 	private UIDraggablePanel dragPanel;
 
 	private SLOTUIAnchor uiAnchor;
+
+	private bool deckViewport;
+
+	private readonly HashSet<int> visibleSet = new HashSet<int>();
+
+	private readonly List<int> keyList = new List<int>();
 
 	private bool isInitialized;
 
@@ -48,7 +63,8 @@ public class UIFastGrid : MonoBehaviour
 	{
 		parentPanel = NGUITools.FindInParents<UIPanel>(base.gameObject);
 		dragPanel = NGUITools.FindInParents<UIDraggablePanel>(base.gameObject);
-		uiAnchor = dragPanel.gameObject.GetComponent<SLOTUIAnchor>();
+		uiAnchor = dragPanel != null ? dragPanel.GetComponent<SLOTUIAnchor>() : null;
+		deckViewport = ThorProfile.LocalPlay && GetComponentInParent<DeckManagerNavigation>() != null;
 		isInitialized = false;
 	}
 
@@ -145,12 +161,21 @@ public class UIFastGrid : MonoBehaviour
 		}
 		foreach (Transform item3 in base.gameObject.transform)
 		{
+			// Keep the old bounds out of this frame's replacement grid.
+			if (deckViewport) item3.gameObject.SetActive(false);
 			Object.Destroy(item3.gameObject);
 		}
 	}
 
+	private static int LineCount(int count, int perLine)
+	{
+		// Keep the original one-line placeholder for an empty filter.
+		return count > 0 && perLine > 0 ? 1 + (count - 1) / perLine : 1;
+	}
+
 	private void CreateDummyObjects(int maxNum)
 	{
+		int lines = deckViewport ? LineCount(maxNum, maxPerLine) : (maxPerLine > 0 ? maxNum / maxPerLine + 1 : 1);
 		UIPlaceHolder uIPlaceHolder = NGUITools.AddChild<UIPlaceHolder>(base.gameObject);
 		uIPlaceHolder.transform.localPosition = new Vector3(0f - cellWidth / 2f, cellHeight / 2f, 0f);
 		float num = 0f;
@@ -165,7 +190,7 @@ public class UIFastGrid : MonoBehaviour
 			else
 			{
 				num = (float)maxPerLine * cellWidth;
-				num2 = (float)(maxNum / maxPerLine + 1) * (0f - cellHeight);
+				num2 = lines * (0f - cellHeight);
 			}
 		}
 		else if (maxPerLine == 0)
@@ -175,7 +200,7 @@ public class UIFastGrid : MonoBehaviour
 		}
 		else
 		{
-			num = (float)(maxNum / maxPerLine + 1) * cellWidth;
+			num = lines * cellWidth;
 			num2 = (float)maxPerLine * (0f - cellHeight);
 		}
 		num -= cellWidth / 2f;
@@ -186,7 +211,7 @@ public class UIFastGrid : MonoBehaviour
 
 	private void Update()
 	{
-		if (isInitialized)
+		if (isInitialized && parentPanel != null)
 		{
 			Vector4 clipRange = parentPanel.clipRange;
 			Vector4 vector = prevClipRange;
@@ -216,14 +241,32 @@ public class UIFastGrid : MonoBehaviour
 		isInitialized = true;
 	}
 
-	public IEnumerator FillGrid()
+	// Work in grid-local units, with one extra cell on each edge for scrolling.
+	// Only visit visible rows and columns, even when the inventory has thousands of items.
+	private static void CollectVisible(HashSet<int> result, int count, int limit, bool vertical,
+		float width, float height, float cx, float cy, float clipWidth, float clipHeight)
 	{
-		if (!isInitialized || parentPanel == null)
+		if (count <= 0 || width <= 0f || height <= 0f) return;
+		int perLine = limit > 0 ? limit : count;
+		int lines = LineCount(count, perLine);
+		int columns = vertical ? lines : perLine;
+		int rows = vertical ? perLine : lines;
+		int left = System.Math.Max(0, (int)System.Math.Ceiling((cx - clipWidth * 0.5f) / width) - 1);
+		int right = System.Math.Min(columns - 1, (int)System.Math.Floor((cx + clipWidth * 0.5f) / width) + 1);
+		int top = System.Math.Max(0, (int)System.Math.Ceiling((-cy - clipHeight * 0.5f) / height) - 1);
+		int bottom = System.Math.Min(rows - 1, (int)System.Math.Floor((-cy + clipHeight * 0.5f) / height) + 1);
+		for (int col = left; col <= right; col++)
 		{
-			yield break;
+			for (int row = top; row <= bottom; row++)
+			{
+				int index = vertical ? col * perLine + row : row * perLine + col;
+				if (index < count) result.Add(index);
+			}
 		}
-		needsUpdate = false;
-		Vector4 clipRange = parentPanel.clipRange;
+	}
+
+	private void CollectLegacyVisible(Vector4 clipRange)
+	{
 		Vector2 size = new Vector2(clipRange.z, clipRange.w);
 		if (uiAnchor != null)
 		{
@@ -250,7 +293,6 @@ public class UIFastGrid : MonoBehaviour
 		size.y += cellHeight;
 		Vector2 mMin = new Vector2(clipRange.x - size.x, clipRange.y - size.y);
 		Vector2 mMax = new Vector2(clipRange.x + size.x, clipRange.y + size.y);
-		HashSet<int> visibleSet = new HashSet<int>();
 		for (int j = 0; j < numItems; j++)
 		{
 			float x = 0f;
@@ -261,7 +303,30 @@ public class UIFastGrid : MonoBehaviour
 				visibleSet.Add(j);
 			}
 		}
-		List<int> keyList = new List<int>();
+	}
+
+	public IEnumerator FillGrid()
+	{
+		if (!isInitialized || parentPanel == null)
+		{
+			yield break;
+		}
+		needsUpdate = false;
+		Vector4 clipRange = parentPanel.clipRange;
+		visibleSet.Clear();
+		if (deckViewport && clipRange.z > 0f && clipRange.w > 0f)
+		{
+			// The deck tables are direct children of their clip panels. Crafting
+			// in particular has an offset origin, unlike the Add table.
+			Vector3 origin = transform.localPosition;
+			CollectVisible(visibleSet, numItems, maxPerLine, arrangement == Arrangement.Vertical,
+				cellWidth, cellHeight, clipRange.x - origin.x, clipRange.y - origin.y, clipRange.z, clipRange.w);
+		}
+		else
+		{
+			CollectLegacyVisible(clipRange);
+		}
+		keyList.Clear();
 		foreach (KeyValuePair<int, GameObject> entry in itemsShowing)
 		{
 			if (!visibleSet.Contains(entry.Key))
@@ -274,7 +339,8 @@ public class UIFastGrid : MonoBehaviour
 			PoolManager.Release(itemsShowing[k]);
 			itemsShowing.Remove(k);
 		}
-		keyList.Clear();
+		int pending = 0;
+		float batchStart = Time.realtimeSinceStartup;
 		foreach (int i in visibleSet)
 		{
 			if (!itemsShowing.ContainsKey(i))
@@ -286,7 +352,12 @@ public class UIFastGrid : MonoBehaviour
 					fillItem(itemObj, itemData[i]);
 				}
 				itemsShowing.Add(i, itemObj);
-				yield return null;
+				if (!deckViewport || ++pending >= 4 || Time.realtimeSinceStartup - batchStart >= 0.003f)
+				{
+					yield return null;
+					pending = 0;
+					batchStart = Time.realtimeSinceStartup;
+				}
 			}
 		}
 	}

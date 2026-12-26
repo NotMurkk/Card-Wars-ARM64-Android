@@ -33,6 +33,12 @@ public class SideQuestController : MonoBehaviour
 
 	private bool updating;
 
+	private static readonly string[] MapBlockers = {
+		"F_QuestInfo", "G_MapHeartPanel", "H_NewRegion", "I_LeaderCardAcquire",
+		"J_TooManyCards", "K_NewRecipe", "L_FreeGem", "M_Locked"
+	};
+	private GameObject[] blockerPanels;
+
 	public SideQuestData ActiveSideQuest { get; private set; }
 
 	public bool IsPanelVisible { get; private set; }
@@ -51,6 +57,20 @@ public class SideQuestController : MonoBehaviour
 		mapController = GetComponent<MapControllerBase>();
 		if (mapController != null)
 		{
+			if (ThorProfile.LocalPlay && mapController.questPanel != null)
+			{
+				Transform root = mapController.questPanel.transform.parent;
+				if (root != null)
+				{
+					// Find includes inactive siblings. Keep their live active state.
+					blockerPanels = new GameObject[MapBlockers.Length];
+					for (int i = 0; i < MapBlockers.Length; ++i)
+					{
+						Transform panel = root.Find(MapBlockers[i]);
+						if (panel != null) blockerPanels[i] = panel.gameObject;
+					}
+				}
+			}
 			mapController.OnShowMap += OnShowMap;
 			mapController.OnHideMap += OnHideMap;
 			mapController.OnQuestCleared += OnMapQuestCleared;
@@ -279,22 +299,25 @@ public class SideQuestController : MonoBehaviour
 		UIAtlasName = string.Empty;
 	}
 
+	private bool IsBlocked()
+	{
+		for (int i = 0; i < MapBlockers.Length; ++i)
+		{
+			GameObject panel = blockerPanels != null ? blockerPanels[i] : null;
+			if (panel != null ? panel.activeInHierarchy : GameObject.Find(MapBlockers[i]) != null) return true;
+		}
+		var menu = blockerPanels != null ? MenuController.GetInstance() : null;
+		GameObject reward = menu != null ? menu.YouGotThis : null;
+		if (reward != null ? reward.activeInHierarchy : GameObject.Find("I_3_YouGotThis") != null) return true;
+		// These are created at runtime and can change even within one frame.
+		return GameObject.Find("ElfistoPanel_Defeat") != null || GameObject.Find("NisAsyncPlayer(Clone)") != null;
+	}
+
 	private void Update()
 	{
 		if (SQHud != null && SQPanel != null)
 		{
-			GameObject gameObject = GameObject.Find("F_QuestInfo");
-			GameObject gameObject2 = GameObject.Find("G_MapHeartPanel");
-			GameObject gameObject3 = GameObject.Find("H_NewRegion");
-			GameObject gameObject4 = GameObject.Find("I_LeaderCardAcquire");
-			GameObject gameObject5 = GameObject.Find("J_TooManyCards");
-			GameObject gameObject6 = GameObject.Find("K_NewRecipe");
-			GameObject gameObject7 = GameObject.Find("L_FreeGem");
-			GameObject gameObject8 = GameObject.Find("M_Locked");
-			GameObject gameObject9 = GameObject.Find("I_3_YouGotThis");
-			GameObject gameObject10 = GameObject.Find("ElfistoPanel_Defeat");
-			GameObject gameObject11 = GameObject.Find("NisAsyncPlayer(Clone)");
-			if (gameObject != null || gameObject2 != null || gameObject3 != null || gameObject4 != null || gameObject5 != null || gameObject6 != null || gameObject7 != null || gameObject8 != null || gameObject9 != null || gameObject10 != null || gameObject11 != null)
+			if (IsBlocked())
 			{
 				HideHud();
 				HidePanel();

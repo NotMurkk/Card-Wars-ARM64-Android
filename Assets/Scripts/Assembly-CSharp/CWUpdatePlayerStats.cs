@@ -80,7 +80,7 @@ public class CWUpdatePlayerStats : MonoBehaviour
 				staminaLabel.text = gflags.lastStamina.ToString();
 			}
 			gemLabel.text = gflags.lastGem.ToString();
-			inventoryLabel.text = pInfo.DeckManager.GetSortedInventory().Count + "/" + pInfo.MaxInventory;
+			inventoryLabel.text = pInfo.DeckManager.CardCount() + "/" + pInfo.MaxInventory;
 			NumTrophies.text = pInfo.TotalTrophies.ToString();
 			holdUpdateFlag = true;
 		}
@@ -111,9 +111,10 @@ public class CWUpdatePlayerStats : MonoBehaviour
 
 	private void Update()
 	{
-		if (pInfo == null)
+		if (ThorProfile.LocalPlay || pInfo == null)
 		{
 			pInfo = PlayerInfoScript.GetInstance();
+			if (pInfo == null) return;
 		}
 		if (ThorProfile.LocalPlay)
 			ShowFullStamina(staminaLabel, staminaMaxLabel, staminaBar, staminaTimer);
@@ -189,17 +190,30 @@ public class CWUpdatePlayerStats : MonoBehaviour
 		catch (ArgumentOutOfRangeException)
 		{
 		}
-		if (!holdUpdateFlag && inventoryLabel != null)
+		UpdateBalances();
+		NumTrophies.text = pInfo.TotalTrophies.ToString();
+	}
+
+	internal void RefreshLocalBalances()
+	{
+		if (!ThorProfile.LocalPlay) return;
+		pInfo = PlayerInfoScript.GetInstance();
+		if (pInfo != null) UpdateBalances();
+	}
+
+	private void UpdateBalances()
+	{
+		if (!holdUpdateFlag && inventoryLabel != null && pInfo.DeckManager != null)
 		{
-			inventoryLabel.text = pInfo.DeckManager.GetSortedInventory().Count + "/" + pInfo.MaxInventory;
+			inventoryLabel.text = pInfo.DeckManager.CardCount() + "/" + pInfo.MaxInventory;
 		}
-		coinLabel.text = pInfo.Coins.ToString();
-		if (!holdUpdateFlag)
+		if (coinLabel != null) coinLabel.text = pInfo.Coins.ToString();
+		if (!holdUpdateFlag && gemLabel != null)
 		{
 			CWGachaController instance = CWGachaController.GetInstance();
-			gemLabel.text = (pInfo.Gems + instance.GetBonusGemCount()).ToString();
+			int bonus = instance != null ? instance.GetBonusGemCount() : 0;
+			gemLabel.text = (pInfo.Gems + bonus).ToString();
 		}
-		NumTrophies.text = pInfo.TotalTrophies.ToString();
 	}
 
 	private Deck GetCurrentDeck()

@@ -98,7 +98,7 @@ public class KFFRequestorController : MonoBehaviour
 
 	public bool RequestContent(string name)
 	{
-		if (Application.identifier == "io.notmurkk.cardwars.thor") return false;
+		if (ThorRuntime.LocalPlay) return false;
 		if (PlacementState == PlacementStates.PlacementStarted)
 		{
 			return false;

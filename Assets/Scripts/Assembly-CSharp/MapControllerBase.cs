@@ -344,7 +344,7 @@ public abstract class MapControllerBase : MonoBehaviour
 		}
 		UICamera.useInputEnabler = true;
 		yield return StartCoroutine(QuestClearAction(qd));
-		if (qd.StaminaAwarded != 0 && gflags.NewlyCleared)
+		if (!ThorProfile.LocalPlay && qd.StaminaAwarded != 0 && gflags.NewlyCleared)
 		{
 			yield return StartCoroutine(HeartEarningSequence());
 		}

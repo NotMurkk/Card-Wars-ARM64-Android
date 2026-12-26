@@ -17,6 +17,67 @@ public class CWMapQuestInfo : MonoBehaviour
 
 	public GameObject[] DeckCards;
 
+#if UNITY_ANDROID && !UNITY_EDITOR
+	// The original vertical tray covers the lower half of all but the
+	// last card. The dual-screen layout separates the four reward cards.
+	// Reveal only the populated fields hidden by that overlap.
+	private readonly List<GameObject> expandedRewardFields = new List<GameObject>(15);
+	private bool knownRewards;
+	private bool wideRewards;
+
+	private void SetWideRewards(bool wide)
+	{
+		if (wide == wideRewards) return;
+		wideRewards = wide;
+		if (!wide)
+		{
+			foreach (var field in expandedRewardFields)
+				if (field) field.SetActive(false);
+			expandedRewardFields.Clear();
+			return;
+		}
+
+		foreach (var slot in DeckCards)
+		{
+			if (!slot || !slot.activeSelf) continue;
+			var zoom = slot.GetComponent<CWQuestPanelZoom>();
+			if (!zoom || zoom.card == null || zoom.card.Form == null) continue;
+			var labels = slot.transform.Find("Panel/Labels");
+			if (!labels) continue;
+			for (int i = 0; i < labels.childCount; ++i)
+			{
+				var field = labels.GetChild(i).gameObject;
+				if (field.activeSelf) continue;
+				switch (field.name)
+				{
+				case "Name_Label":
+				case "Desc_Label":
+				case "Floop_Label":
+				case "ATK_Label":
+				case "DEF_Label":
+					var label = field.GetComponent<UILabel>();
+					if (!label || string.IsNullOrEmpty(label.text)) continue;
+					expandedRewardFields.Add(field);
+					field.SetActive(true);
+					break;
+				}
+			}
+		}
+	}
+
+	private void Update()
+	{
+		// The second display can disconnect while the panel is open.
+		SetWideRewards(knownRewards && UIPanel.OnSecondaryDisplay != null && !RewardsUnknown.activeSelf);
+	}
+
+	private void OnDisable()
+	{
+		knownRewards = false;
+		SetWideRewards(false);
+	}
+#endif
+
 	private void OnEnable()
 	{
 		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
@@ -157,6 +218,10 @@ public class CWMapQuestInfo : MonoBehaviour
 
 	private void SetupQuestRewardPanel()
 	{
+#if UNITY_ANDROID && !UNITY_EDITOR
+		knownRewards = false;
+		SetWideRewards(false);
+#endif
 		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
 		QuestData currentQuest = instance.GetCurrentQuest();
 		if (!currentQuest.UseNewCardDropSystem || currentQuest.IsQuestType("tcat"))
@@ -201,6 +266,10 @@ public class CWMapQuestInfo : MonoBehaviour
 				component.card = card2;
 			}
 		}
+#if UNITY_ANDROID && !UNITY_EDITOR
+		knownRewards = count > 0;
+		SetWideRewards(knownRewards && UIPanel.OnSecondaryDisplay != null);
+#endif
 	}
 
 	public void FillDebugQuest()

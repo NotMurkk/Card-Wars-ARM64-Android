@@ -38,6 +38,7 @@ public class CWDeckHero : MonoBehaviour
 			if (selected)
 			{
 				UnsetAllSiblings();
+				if (ThorProfile.LocalPlay) CWDeckCard.UseMembershipMark(transform);
 			}
 			SQUtils.SetActive(base.gameObject, "Panel/Panel/InUse", selected);
 		}

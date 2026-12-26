@@ -15,8 +15,9 @@ public class DrainOpponentHealth : SpellScript
 	public new static int EvaluateLanePlacement(PlayerType player, Lane lane, CardItem item)
 	{
 		GameState instance = GameState.Instance;
-		CardScript.HealthMods[(int)player] = Math.Min(instance.GetMaxHealth(player) - instance.GetHealth(player), item.Form.BaseVal1);
-		CardScript.HealthMods[(int)(!player)] = -Math.Min(instance.GetHealth(!player), item.Form.BaseVal1);
+		CardScript.ResetMods();
+		CardScript.HealthMods[(int)player] = Math.Min(instance.GetMaxHealth(player) - instance.GetHealth(player), item.Val2);
+		CardScript.HealthMods[(int)(!player)] = -Math.Min(instance.GetHealth(!player), item.Val1);
 		return CardScript.ScoreBoard(player);
 	}
 
@@ -27,7 +28,7 @@ public class DrainOpponentHealth : SpellScript
 
 	public override bool DoResult(CardScript target)
 	{
-		base.GameInstance.DealDamage(base.Owner, -base.Data.Val1);
+		base.GameInstance.DealDamage(base.Owner, -base.Data.Val2);
 		base.GameInstance.DealDamage(!base.Owner, base.Data.Val1);
 		return true;
 	}

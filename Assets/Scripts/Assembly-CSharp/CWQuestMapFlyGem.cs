@@ -37,6 +37,7 @@ public class CWQuestMapFlyGem : MonoBehaviour
 
 	private void OnEnable()
 	{
+		ThorRewardPrompt.Begin(this);
 		GetWaitTimeFromPlayTween(0);
 		StartCoroutine(WaitThenFlyGem());
 		playerStats = CWUpdatePlayerStats.GetInstance();
@@ -107,9 +108,10 @@ public class CWQuestMapFlyGem : MonoBehaviour
 
 	private IEnumerator WaitForKeyPress()
 	{
+		ThorRewardPrompt.Begin(this, true);
 		while (!_keyPressed)
 		{
-			if (Input.GetMouseButtonDown(0))
+			if (ThorRewardPrompt.Accept(this))
 			{
 				yield return null;
 				break;

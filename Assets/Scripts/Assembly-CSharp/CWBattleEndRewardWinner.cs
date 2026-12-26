@@ -180,14 +180,13 @@ public class CWBattleEndRewardWinner : AsyncData<string>
 		{
 			instance.DeckManager.AddCard(new CardItem(earnedCard.Form, earnedCard.DropLevel));
 		}
-		instance.Coins += qd.CoinsRewarded;
-		instance.Coins += instance2.earnedCoin;
+		instance.Coins += instance2.WinCoins(qd, newlyCleared);
 		instance.Gems += instance2.earnedGem;
 		if (qd.LeaderAwarded != string.Empty && newlyCleared)
 		{
 			LeaderManager.Instance.AddNewLeaderIfUnique(qd.LeaderAwarded);
 		}
-		if (qd.StaminaAwarded != 0 && newlyCleared)
+		if (!ThorProfile.LocalPlay && qd.StaminaAwarded != 0 && newlyCleared)
 		{
 			instance.Stamina_Max++;
 			instance.Stamina = Mathf.Max(instance.Stamina, instance.Stamina_Max);

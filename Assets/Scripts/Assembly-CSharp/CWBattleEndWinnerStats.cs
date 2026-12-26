@@ -55,8 +55,6 @@ public class CWBattleEndWinnerStats : MonoBehaviour
 
 	private CWBattleEndPlayerStats battleSts;
 
-	private int prevXP;
-
 	private int earnedCoinCount;
 
 	private int currentCoin;
@@ -73,11 +71,7 @@ public class CWBattleEndWinnerStats : MonoBehaviour
 
 	public int currentHP;
 
-	private int xpToAdd;
-
 	public int currentRank;
-
-	private int alreadyAddedXP;
 
 	private UISprite currentSp;
 
@@ -88,8 +82,6 @@ public class CWBattleEndWinnerStats : MonoBehaviour
 	public UILabel debugConterLabel;
 
 	public UILabel debugXPAnimateFlag;
-
-	private int rankUpCount;
 
 	private bool _keyPressed;
 
@@ -116,17 +108,7 @@ public class CWBattleEndWinnerStats : MonoBehaviour
 		yield return StartCoroutine(TriggerTween(TweenControllers[0]));
 		yield return StartCoroutine(AnimateCoinEarned());
 		yield return StartCoroutine(TriggerTween(TweenControllers[1]));
-		currentRank = battleSts.ssRank;
-		currentHP = battleSts.ssHP;
-		currentXP = battleSts.ssXP;
-		prevXP = currentXP;
-		while (currentXP < battleSts.ssXP + earnedXP)
-		{
-			prevXP += xpToAdd;
-			alreadyAddedXP += xpToAdd;
-			battleSts.rankLabel.text = currentRank.ToString();
-			yield return StartCoroutine(AnimateXpEarned());
-		}
+		yield return StartCoroutine(AnimateXpEarned());
 		yield return StartCoroutine(TriggerTween(TweenControllers[2]));
 		if (conditionComplete)
 		{
@@ -141,69 +123,88 @@ public class CWBattleEndWinnerStats : MonoBehaviour
 
 	private IEnumerator AnimateCoinEarned()
 	{
-		float timer = 0f;
-		audioMgr.PlaySound(GetComponent<AudioSource>());
-		while (timer != DelayInterval)
+		// Include any first-win reward settled after this panel was enabled.
+		earnedCoinCount = earningMgr.earnedCoin + qd.CoinsRewarded + earningMgr.FirstClearCoins;
+		float seconds = Mathf.Max(0f, XPBarInterval);
+		float elapsed = 0f;
+		var sound = GetComponent<AudioSource>();
+		if (earnedCoinCount > 0) audioMgr.PlaySound(sound);
+		do
 		{
-			timer += Time.deltaTime;
-			coinToAdd = Mathf.RoundToInt(timer / XPBarInterval * (float)earnedCoinCount);
+			elapsed += Time.deltaTime;
+			float t = seconds <= 0f ? 1f : Mathf.Clamp01(elapsed / seconds);
+			coinToAdd = t >= 1f ? earnedCoinCount : Mathf.RoundToInt(t * earnedCoinCount);
 			earnedCoinLabel.text = coinToAdd.ToString();
 			statCoinLabel.text = (currentCoin + coinToAdd).ToString();
-			if (coinToAdd >= earnedCoinCount)
-			{
-				coinToAdd = earnedCoinCount;
-				earnedCoinLabel.text = coinToAdd.ToString();
-				statCoinLabel.text = (currentCoin + coinToAdd).ToString();
-				GetComponent<AudioSource>().Stop();
-				timer = DelayInterval;
-			}
-			yield return new WaitForSeconds(Time.deltaTime);
-		}
+			if (coinToAdd == earnedCoinCount) break;
+			yield return null;
+		} while (elapsed < seconds);
+		sound.Stop();
 	}
 
 	private IEnumerator AnimateXpEarned()
 	{
-		float timer = 0f;
-		audioMgr.PlaySound(GetComponent<AudioSource>());
-		while (timer != DelayInterval)
+		// This is presentation only. RewardsWinner already owns the persistent
+		// grant. Start from the pre-battle snapshot and use the leader's XP cap.
+		currentRank = battleSts.ssRank;
+		currentHP = battleSts.ssHP;
+		currentXP = battleSts.ssXP;
+		int target = currentXP + earnedXP;
+		RefreshXPvariables();
+		ShowXP();
+		if (currentXP >= target) yield break;
+
+		float elapsed = 0f;
+		var sound = GetComponent<AudioSource>();
+		audioMgr.PlaySound(sound);
+		while (currentXP < target)
 		{
-			timer += Time.deltaTime;
-			xpToAdd = Mathf.FloorToInt(timer / XPBarInterval * (float)earnedXP);
-			currentXP = prevXP + xpToAdd;
-			if (alreadyAddedXP + xpToAdd >= earnedXP)
+			elapsed += Time.deltaTime;
+			// One absolute timeline carries any overshoot through the level-up
+			// pause. Every threshold gets exactly one prompt, even on a long frame.
+			int projected = elapsed >= XPBarInterval ? target :
+				battleSts.ssXP + Mathf.FloorToInt(earnedXP * (elapsed / XPBarInterval));
+			int next = Mathf.Min(Mathf.Min(projected, target), xpTotalToNext);
+			if (next <= currentXP)
 			{
-				timer = DelayInterval;
-				GetComponent<AudioSource>().Stop();
+				yield return null;
+				continue;
 			}
-			else
+			currentXP = next;
+			bool levelUp = currentXP == xpTotalToNext;
+			if (levelUp)
 			{
-				earnedXPLabel.text = (alreadyAddedXP + xpToAdd).ToString();
-				statCurrentXPLabel.text = Mathf.Min(xpTotalToNext, currentXP).ToString();
-				statXPToNextLabel.text = xpTotalToNext.ToString();
-				xpToNextLabel.text = Mathf.Max(xpTotalToNext - currentXP, 0).ToString();
-				UISprite uISprite = xpBar;
-				float fillAmount = (float)(currentXP - xpTotalToPrev) / (float)(xpTotalToNext - xpTotalToPrev);
-				statXPBar.fillAmount = fillAmount;
-				uISprite.fillAmount = fillAmount;
-			}
-			if (currentXP >= xpTotalToNext)
-			{
-				rankUpCount++;
 				currentRank++;
 				currentHP += 5;
-				lvlUpTween.SendMessage("OnClick");
-				GetComponent<AudioSource>().Stop();
 				RefreshXPvariables();
-				timer = DelayInterval;
-				yield return StartCoroutine(WaitForKeyPress(lvlUpDismissTween));
 			}
-			yield return new WaitForSeconds(Time.deltaTime);
+			ShowXP();
+			if (levelUp || currentXP == target) sound.Stop();
+			if (levelUp)
+			{
+				lvlUpTween.SendMessage("OnClick");
+				yield return StartCoroutine(WaitForKeyPress(lvlUpDismissTween));
+				if (currentXP < target) audioMgr.PlaySound(sound);
+			}
+			yield return null;
 		}
+	}
+
+	private void ShowXP()
+	{
+		earnedXPLabel.text = (currentXP - battleSts.ssXP).ToString();
+		statCurrentXPLabel.text = currentXP.ToString();
+		if (currentXPLabel != null) currentXPLabel.text = statCurrentXPLabel.text;
+		statRankLabel.text = currentRank.ToString();
+		statXPToNextLabel.text = xpTotalToNext.ToString();
+		xpToNextLabel.text = Mathf.Max(xpTotalToNext - currentXP, 0).ToString();
+		int span = xpTotalToNext - xpTotalToPrev;
+		statXPBar.fillAmount = xpBar.fillAmount = span > 0
+			? Mathf.Clamp01((float)(currentXP - xpTotalToPrev) / span) : 1f;
 	}
 
 	private void RefreshUI()
 	{
-		earnedCoinCount = earningMgr.earnedCoin + qd.CoinsRewarded;
 		currentCoin = battleSts.ssCoin;
 		earnedCoinLabel.text = "0";
 		int count = earningMgr.earnedCards.Count;
@@ -216,9 +217,8 @@ public class CWBattleEndWinnerStats : MonoBehaviour
 		{
 			questIDLabel.text = string.Format(KFFLocalization.Get("!!FORMAT_QUEST"), qd.QuestLabel);
 		}
-		earnedXP = qd.XPRewarded;
+		earnedXP = Mathf.Clamp(qd.XPRewarded, 0, Mathf.Max(0, leaderCard.Form.MaxXP - battleSts.ssXP));
 		earnedXPLabel.text = "0";
-		RefreshXPvariables();
 		RefreshQuestCondition();
 	}
 
@@ -288,16 +288,51 @@ public class CWBattleEndWinnerStats : MonoBehaviour
 
 	private void RefreshXPvariables()
 	{
-		xpTotalToPrev = XPManager.Instance.FindRequiredXP(leaderCard.Form.LvUpSchemeID, battleSts.ssRank + rankUpCount);
-		xpTotalToNext = XPManager.Instance.FindRequiredXP(leaderCard.Form.LvUpSchemeID, battleSts.ssRank + rankUpCount + 1);
+		string scheme = leaderCard.Form.LvUpSchemeID;
+		xpTotalToPrev = XPManager.Instance.FindRequiredXP(scheme, currentRank);
+		xpTotalToNext = currentXP >= leaderCard.Form.MaxXP ? leaderCard.Form.MaxXP :
+			XPManager.Instance.FindRequiredXP(scheme, currentRank + 1);
 	}
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+	// The authored OK widgets are disabled. The real action is the waiting
+	// XP coroutine, which can span a display detach or repeat for several ranks.
+	internal static CWBattleEndWinnerStats ThorLevelWait { get; private set; }
+	internal Transform ThorLevelPanel { get; private set; }
+	internal int ThorLevelSerial { get; private set; }
+
+	private void ClearLevelWait()
+	{
+		if (ThorLevelWait == this) ThorLevelWait = null;
+		ThorLevelPanel = null;
+	}
+
+	private void OnDisable()
+	{
+		ClearLevelWait();
+	}
+#endif
 
 	private IEnumerator WaitForKeyPress(GameObject tween)
 	{
+#if UNITY_ANDROID && !UNITY_EDITOR
+		var entrance = lvlUpTween.GetComponent<UIButtonTween>();
+		ThorLevelPanel = entrance && entrance.tweenTarget
+			? entrance.tweenTarget.transform : transform.parent.Find("M_1_LevelUp");
+		ThorLevelSerial++;
+		ThorLevelWait = this;
+#endif
 		while (!_keyPressed)
 		{
-			if (Input.GetMouseButtonDown(0))
+			bool pressed = Input.GetMouseButtonDown(0);
+#if UNITY_ANDROID && !UNITY_EDITOR
+			pressed |= ThorHand.ConsumeResultPress(this);
+#endif
+			if (pressed)
 			{
+#if UNITY_ANDROID && !UNITY_EDITOR
+				ClearLevelWait();
+#endif
 				if (tween != null)
 				{
 					tween.SendMessage("OnClick", SendMessageOptions.DontRequireReceiver);
@@ -307,6 +342,9 @@ public class CWBattleEndWinnerStats : MonoBehaviour
 			}
 			yield return 0;
 		}
+#if UNITY_ANDROID && !UNITY_EDITOR
+		if (_keyPressed) ClearLevelWait();
+#endif
 	}
 
 	private IEnumerator TriggerTween(GameObject obj)

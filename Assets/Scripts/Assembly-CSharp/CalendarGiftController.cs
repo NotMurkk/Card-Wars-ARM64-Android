@@ -84,23 +84,190 @@ public class CalendarGiftController : MonoBehaviour
 
 	private bool mWasKeyAwarded;
 
-	private void Start()
+	private bool localLabels;
+	private long lastCalendarSecond;
+	private int lastCalendarMonth;
+	private string lastCalendarOverride;
+
+	private enum GiftStage { Idle, Catchup, Funds, Revealing, Showing }
+	private GiftStage stage;
+	private int rewardSequence;
+	private PlayerInfoScript offeredPlayer;
+	private ScheduleData offeredCalendar;
+
+	private void OnDisable()
 	{
+		if (!ThorProfile.LocalPlay) return;
+		StopAllCoroutines();
+		rewardSequence++;
+		stage = GiftStage.Idle;
+		offeredPlayer = null;
+		offeredCalendar = null;
+		upsellInfo = null;
+	}
+
+	private static void SetCoinPreview(Transform reward, UISprite icon, UILabel dayLabel, CalendarGift gift)
+	{
+		if (dayLabel == null || icon == null) return;
+		bool coins = gift.GiftType == "Coins";
+		Transform child = reward.Find("CoinQuantity");
+		if (!coins && child == null) return;
+		UILabel number = child != null ? child.GetComponent<UILabel>() : NGUITools.AddWidget<UILabel>(reward.gameObject);
+		number.name = "CoinQuantity";
+		number.gameObject.SetActive(coins);
+		Vector3 position = icon.transform.localPosition;
+		position.y = coins ? 30f : 17f;
+		icon.transform.localPosition = position;
+		icon.transform.localScale = coins ? new Vector3(76f, 76f, 1f) : new Vector3(100f, 100f, 1f);
+		if (!coins) return;
+		number.font = dayLabel.font;
+		number.color = dayLabel.color;
+		number.effectStyle = dayLabel.effectStyle;
+		number.depth = dayLabel.depth;
+		number.transform.localPosition = new Vector3(0f, -28f, -1f);
+		IAPButtonScript.SetFittedText(number, gift.Quantity.ToString("N0"), 126f, 30f);
+	}
+
+	private bool CommitLocalGift(PlayerInfoScript player, ScheduleData calendar, int index, int price,
+		out CalendarGift gift, out CardItem card, out KeyRingItem key)
+	{
+		gift = null;
+		card = null;
+		key = null;
+		if (player == null || player != PlayerInfoScript.GetInstance() || calendar == null ||
+			price < 0 || index < 0 || index >= 31) return false;
+		var manager = CalendarGiftDataManager.Instance;
+		var gifts = manager.GetCalendarGifts(calendar);
+		if (index >= gifts.Count || player.GetCalendarGiftClaimHistory(calendar)[index]) return false;
+		if (price > 0)
+		{
+			if (!player.NeedsCalendarReset() || calendar != manager.GetPreviousCalendar() ||
+				index != manager.GetCatchupDayIndex(calendar)) return false;
+			int cost = 0;
+			for (int i = player.GetNumCalendarGiftsClaimed(calendar); i <= index; ++i)
+			{
+				if (gifts[i].CatchupCost < 0 || gifts[i].CatchupCost > price - cost) return false;
+				cost += gifts[i].CatchupCost;
+			}
+			if (cost != price) return false;
+		}
+		else if (player.NeedsCalendarReset() || !player.HasUnclaimedCalendarGift() ||
+			calendar != manager.GetActiveCalendar() || index != player.GetCurrentCalendarGiftIndex()) return false;
+		gift = gifts[index];
+		if (gift == null || !LocalGiftAward.TryGrant(player, gift.GiftType, gift.Quantity,
+			price, null, out card, out key)) return false;
+		// A catch-up grants the previous calendar's final prize. Retire that
+		// calendar now so a restart cannot offer the same prize a second time.
+		if (price > 0) player.ResetCalendar();
+		else player.ClaimCalendarGiftDay(index);
+		player.Save();
+		return true;
+	}
+
+	private void StartLocalGift(ScheduleData calendar, int index, int price)
+	{
+		if (!isActiveAndEnabled || stage != GiftStage.Idle) return;
+		stage = GiftStage.Revealing;
+		var player = PlayerInfoScript.GetInstance();
+		CalendarGift gift;
+		CardItem card;
+		KeyRingItem key;
+		if (!CommitLocalGift(player, calendar, index, price, out gift, out card, out key))
+		{
+			stage = GiftStage.Idle;
+			if (CalendarButtonClose != null) CalendarButtonClose.SetActive(true);
+			if (Card != null) Card.SetActive(false);
+			if (IconReward != null) IconReward.enabled = false;
+			if (GiftRewardText != null) GiftRewardText.text = LocalGiftAward.Failure(player);
+			if (CalendarRewardShow != null) CalendarRewardShow.Play(true);
+			return;
+		}
+		mWasKeyAwarded = key != null;
+		if (CalendarButtonClose != null) CalendarButtonClose.SetActive(false);
+		StartCoroutine(PresentLocalGift(gift, card, key, price == 0 ? index : -1));
+	}
+
+	private IEnumerator PresentLocalGift(CalendarGift gift, CardItem card, KeyRingItem key, int day)
+	{
+		lastCalendarSecond = -1; // A grant has just changed the claimed day count.
+		yield return new WaitForSeconds(0.5f);
+		if (Card != null)
+		{
+			Card.SetActive(card != null);
+			if (card != null)
+			{
+				PanelManagerBattle.FillCardInfo(Card, card);
+				var script = Card.GetComponent<CWDeckCard>();
+				if (script != null) script.card = card;
+			}
+		}
+		if (GiftRewardText != null)
+		{
+			string amount = card == null && key == null ? gift.Quantity.ToString("N0") + " " : "";
+			GiftRewardText.text = amount + KFFLocalization.Get(key != null ? key.Name : gift.Name);
+		}
+		if (IconReward != null)
+		{
+			IconReward.enabled = card == null;
+			IconReward.spriteName = gift.Icon;
+		}
+		// The 0.5s lead-in above already covers the 0.4s calendar or catch-up tween.
+		yield return new WaitForSeconds(0.1f);
+		ThorLoad.Mark("calendar-stamp");
+		if (day >= 0) SetDayClaimed(day, true, true);
+		else Init();
+		yield return StartCoroutine(ShowReward());
+	}
+
+	private void ConfirmLocalCatchup()
+	{
+		if (!isActiveAndEnabled || stage != GiftStage.Catchup || upsellInfo == null) return;
+		var quote = upsellInfo;
+		var player = PlayerInfoScript.GetInstance();
+		stage = GiftStage.Idle;
+		upsellInfo = null;
+		if (CalendarCatchupHide != null) CalendarCatchupHide.Play(true);
+		if (player == null || player != offeredPlayer || quote.TotalCost <= 0) return;
+		if (quote.TotalCost > player.Gems)
+		{
+			stage = GiftStage.Funds;
+			if (NotEnoughGemsShow != null) NotEnoughGemsShow.Play(true);
+			return;
+		}
+		StartLocalGift(offeredCalendar, quote.CatchupDayIndex, quote.TotalCost);
 	}
 
 	private void OnEnable()
 	{
+		localLabels = ThorProfile.LocalPlay;
+		lastCalendarSecond = -1;
+		if (localLabels && CalendarButtonClose != null) CalendarButtonClose.SetActive(true);
 		Init();
 		PopupGift();
 	}
 
 	private void Update()
 	{
+		if (localLabels)
+		{
+			// The clock shows whole seconds remaining. An exact second still
+			// belongs to the preceding display interval until the next tick.
+			DateTime now = TFUtils.ServerTime;
+			long second = (now.Ticks - 1) / TimeSpan.TicksPerSecond;
+			var debug = DebugFlagsScript.GetInstance();
+			string dateOverride = debug != null ? debug.specifyCalendarDate : null;
+			if (second == lastCalendarSecond && now.Month == lastCalendarMonth &&
+				dateOverride == lastCalendarOverride) return;
+			lastCalendarSecond = second;
+			lastCalendarMonth = now.Month;
+			lastCalendarOverride = dateOverride;
+		}
 		UpdateTimeLeft();
 	}
 
 	private void PopupGift()
 	{
+		if (ThorProfile.LocalPlay && (!isActiveAndEnabled || stage != GiftStage.Idle)) return;
 		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
 		if (!(null != instance))
 		{
@@ -108,9 +275,19 @@ public class CalendarGiftController : MonoBehaviour
 		}
 		if (instance.NeedsCalendarReset())
 		{
-			InitUpsellInfo();
+			if (ThorProfile.LocalPlay)
+			{
+				offeredPlayer = instance;
+				offeredCalendar = CalendarGiftDataManager.Instance.GetPreviousCalendar();
+				DateTime previous = TFUtils.ServerTime.AddMonths(-1);
+				upsellInfo = null;
+				if (instance.FirstCalendarTimestamp.Year == previous.Year &&
+					instance.FirstCalendarTimestamp.Month == previous.Month) InitUpsellInfo();
+			}
+			else InitUpsellInfo();
 			if (upsellInfo != null && upsellInfo.TotalCost > 0)
 			{
+				if (ThorProfile.LocalPlay) stage = GiftStage.Catchup;
 				StartCoroutine(CalendarUpsell());
 				return;
 			}
@@ -122,7 +299,9 @@ public class CalendarGiftController : MonoBehaviour
 			{
 				CalendarButtonClose.SetActive(false);
 			}
-			StartCoroutine(GiftAndShowReward());
+			if (ThorProfile.LocalPlay)
+				StartLocalGift(CalendarGiftDataManager.Instance.GetActiveCalendar(), instance.GetCurrentCalendarGiftIndex(), 0);
+			else StartCoroutine(GiftAndShowReward());
 		}
 	}
 
@@ -149,7 +328,7 @@ public class CalendarGiftController : MonoBehaviour
 			foreach (GameObject gameObject in days)
 			{
 				TFUtils.Assert(calendarGifts.Count > num, "Something is wrong with the data, not enough days defined in schedule");
-				if (num > calendarGifts.Count)
+				if (num >= calendarGifts.Count)
 				{
 					break;
 				}
@@ -174,12 +353,12 @@ public class CalendarGiftController : MonoBehaviour
 						component.spriteName = calendarGift.IconBorder;
 					}
 				}
-				if (calendarGift.GiftType.Contains("Key"))
+				if (calendarGift.GiftType.Contains("Key") || ThorProfile.LocalPlay)
 				{
 					Transform transform4 = transform.transform.Find("StarsKey");
 					if (transform4 != null)
 					{
-						transform4.gameObject.SetActive(true);
+						transform4.gameObject.SetActive(calendarGift.GiftType.Contains("Key"));
 					}
 				}
 				if (calendarGift.Icon != null)
@@ -189,6 +368,7 @@ public class CalendarGiftController : MonoBehaviour
 					{
 						UISprite component2 = transform5.gameObject.transform.Find("Icon_Reward").GetComponent<UISprite>();
 						component2.spriteName = calendarGift.Icon;
+						if (ThorProfile.LocalPlay) SetCoinPreview(transform5, component2, uILabel, calendarGift);
 					}
 				}
 				num++;
@@ -230,6 +410,7 @@ public class CalendarGiftController : MonoBehaviour
 
 	private void ResetCalendar()
 	{
+		lastCalendarSecond = -1;
 		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
 		if (null != instance)
 		{
@@ -241,12 +422,23 @@ public class CalendarGiftController : MonoBehaviour
 
 	public void OnNoCatchup()
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			if (!isActiveAndEnabled || stage != GiftStage.Catchup || offeredPlayer != PlayerInfoScript.GetInstance()) return;
+			stage = GiftStage.Idle;
+			upsellInfo = null;
+		}
 		ResetCalendar();
 		PopupGift();
 	}
 
 	public void OnYesCatchup()
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			ConfirmLocalCatchup();
+			return;
+		}
 		TFUtils.Assert(null != upsellInfo, "Upsell info should not be null at this point");
 		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
 		if (upsellInfo.TotalCost > instance.Gems)
@@ -279,6 +471,11 @@ public class CalendarGiftController : MonoBehaviour
 
 	public void OnYesBuyMoreGems()
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			if (!isActiveAndEnabled || stage != GiftStage.Funds || offeredPlayer != PlayerInfoScript.GetInstance()) return;
+			stage = GiftStage.Idle;
+		}
 		if (null != CalendarHide)
 		{
 			CalendarHide.Play(true);
@@ -287,12 +484,24 @@ public class CalendarGiftController : MonoBehaviour
 
 	public void OnNoBuyMoreGems()
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			if (!isActiveAndEnabled || stage != GiftStage.Funds || offeredPlayer != PlayerInfoScript.GetInstance()) return;
+			stage = GiftStage.Idle;
+		}
 		ResetCalendar();
 		PopupGift();
 	}
 
 	public void OnCloseReward()
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			// The daily wheel shares this popup, and callers may also close it manually.
+			if (!isActiveAndEnabled || stage != GiftStage.Showing) return;
+			rewardSequence++;
+			stage = GiftStage.Idle;
+		}
 		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
 		if (instance.HasFirstTimeKeyAwarded() && mWasKeyAwarded)
 		{
@@ -333,7 +542,7 @@ public class CalendarGiftController : MonoBehaviour
 		{
 			maxIndex = Days.Length - 1;
 		}
-		for (int i = 0; i <= maxIndex; i++)
+		for (int i = 0; i <= maxIndex && i < calendarGiftClaimHistory.Length; i++)
 		{
 			SetDayClaimed(i, calendarGiftClaimHistory[i]);
 		}
@@ -517,7 +726,9 @@ public class CalendarGiftController : MonoBehaviour
 
 	private IEnumerator ShowReward()
 	{
-		yield return new WaitForSeconds(1.5f);
+		int sequence = rewardSequence;
+		// Let the 0.4s day stamp finish before the full-length reward popup.
+		yield return new WaitForSeconds(ThorProfile.LocalPlay ? 0.55f : 1.5f);
 		if (null != CalendarButtonClose)
 		{
 			CalendarButtonClose.SetActive(true);
@@ -528,6 +739,8 @@ public class CalendarGiftController : MonoBehaviour
 			{
 				SLOTGameSingleton<SLOTAudioManager>.GetInstance().PlaySound(GetComponent<AudioSource>(), RewardClip);
 			}
+			if (ThorProfile.LocalPlay) stage = GiftStage.Showing;
+			ThorLoad.Mark("calendar-reward");
 			CalendarRewardShow.Play(true);
 			DebugFlagsScript debug = DebugFlagsScript.GetInstance();
 			if (null != debug && debug.autoIncrementCalendar)
@@ -551,7 +764,7 @@ public class CalendarGiftController : MonoBehaviour
 				TweenPosition tweenPos = CalendarRewardShow.tweenTarget.GetComponent<TweenPosition>();
 				float delay = ((!(null != tweenPos)) ? 5.5f : (tweenPos.delay + 0.5f));
 				yield return new WaitForSeconds(delay);
-				OnCloseReward();
+				if (!ThorProfile.LocalPlay || rewardSequence == sequence) OnCloseReward();
 			}
 		}
 		yield return null;

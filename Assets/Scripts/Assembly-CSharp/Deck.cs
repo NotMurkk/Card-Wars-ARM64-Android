@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using UnityEngine;
 
@@ -177,29 +176,40 @@ public class Deck
 
 	public void PrecacheCounts()
 	{
-		CreatureCount = Cards.Count((CardItem c) => c.Form.Type == CardType.Creature);
-		SpellCount = Cards.Count((CardItem c) => c.Form.Type == CardType.Spell);
-		BuildingCount = Cards.Count((CardItem c) => c.Form.Type == CardType.Building);
+		int creatures = 0;
+		int spells = 0;
+		int buildings = 0;
+		foreach (CardItem card in Cards)
+		{
+			switch (card.Form.Type)
+			{
+			case CardType.Creature:
+				creatures++;
+				break;
+			case CardType.Spell:
+				spells++;
+				break;
+			case CardType.Building:
+				buildings++;
+				break;
+			}
+		}
+		CreatureCount = creatures;
+		SpellCount = spells;
+		BuildingCount = buildings;
 	}
 
 	public string ExceedsMaxDuplicates(int maxDups)
 	{
-		Dictionary<string, int> dictionary = new Dictionary<string, int>();
+		Dictionary<string, int> counts = new Dictionary<string, int>();
 		foreach (CardItem card in Cards)
 		{
-			try
+			int count;
+			if (counts.TryGetValue(card.Form.ID, out count) && count >= maxDups)
 			{
-				int num = dictionary[card.Form.ID];
-				if (num >= maxDups)
-				{
-					return card.Form.Name;
-				}
-				dictionary[card.Form.ID] = num + 1;
+				return card.Form.Name;
 			}
-			catch (KeyNotFoundException)
-			{
-				dictionary.Add(card.Form.ID, 1);
-			}
+			counts[card.Form.ID] = count + 1;
 		}
 		return null;
 	}

@@ -117,6 +117,7 @@ public class UICamera : MonoBehaviour
 	public static MouseOrTouch currentTouch = null;
 
 	public static bool inputHasFocus = false;
+	public static bool InputLocked { get { return mLockInputCount > 0; } }
 
 	public static GameObject genericEventHandler;
 
@@ -340,6 +341,13 @@ public class UICamera : MonoBehaviour
 
 	public static bool Raycast(Vector3 inPos, out RaycastHit hit)
 	{
+		return RaycastDisplay(inPos, out hit, false);
+	}
+
+	// Each physical display has its own hit list. A reflowed button must not
+	// swallow touches over its old location on the primary display.
+	private static bool RaycastDisplay(Vector3 inPos, out RaycastHit hit, bool secondary)
+	{
 		for (int i = 0; i < mList.Count; i++)
 		{
 			UICamera uICamera = mList[i];
@@ -356,27 +364,10 @@ public class UICamera : MonoBehaviour
 			Ray ray = currentCamera.ScreenPointToRay(inPos);
 			int layerMask = currentCamera.cullingMask & (int)uICamera.eventReceiverMask;
 			float maxDistance = ((!(uICamera.rangeDistance > 0f)) ? (currentCamera.farClipPlane - currentCamera.nearClipPlane) : uICamera.rangeDistance);
-			if (uICamera.clipRaycasts)
+			if (uICamera.clipRaycasts || MovedToSecondary != null)
 			{
-				RaycastHit[] array = Physics.RaycastAll(ray, maxDistance, layerMask);
-				if (array.Length > 1)
-				{
-					Array.Sort(array, (RaycastHit r1, RaycastHit r2) => r1.distance.CompareTo(r2.distance));
-					int j = 0;
-					for (int num = array.Length; j < num; j++)
-					{
-						if (IsVisible(ref array[j]))
-						{
-							hit = array[j];
-							return true;
-						}
-					}
-				}
-				else if (array.Length == 1 && IsVisible(ref array[0]))
-				{
-					hit = array[0];
+				if (RaycastVisible(ray, maxDistance, layerMask, secondary, uICamera.clipRaycasts, out hit))
 					return true;
-				}
 			}
 			else if (Physics.Raycast(ray, out hit, maxDistance, layerMask))
 			{
@@ -385,6 +376,69 @@ public class UICamera : MonoBehaviour
 		}
 		hit = mEmpty;
 		return false;
+	}
+
+	private static readonly IComparer<RaycastHit> hitDistance =
+		Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance));
+	private static RaycastHit[] hitBuffer;
+	private static bool hitBufferInUse;
+
+	private static bool RaycastVisible(Ray ray, float distance, int mask, bool secondary, bool clip, out RaycastHit hit)
+	{
+		// Unity invokes UICamera on the main thread. A routing callback may
+		// re-enter Raycast, so keep the lease until all visibility tests finish.
+		bool leased = MovedToSecondary != null && !hitBufferInUse;
+		Camera owner = currentCamera;
+		int used = 0;
+		try
+		{
+			RaycastHit[] hits = null;
+			if (leased)
+			{
+				hitBufferInUse = true;
+				if (hitBuffer == null) hitBuffer = new RaycastHit[16];
+				used = Physics.RaycastNonAlloc(ray, hitBuffer, distance, mask);
+				// A full buffer may omit the nearest valid hit. Grow only once,
+				// then fall back to the original complete query on saturation.
+				if (used == hitBuffer.Length && hitBuffer.Length < 128)
+				{
+					hitBuffer = new RaycastHit[128];
+					used = Physics.RaycastNonAlloc(ray, hitBuffer, distance, mask);
+				}
+				if (used < hitBuffer.Length) hits = hitBuffer;
+			}
+			int count = used;
+			if (hits == null)
+			{
+				hits = Physics.RaycastAll(ray, distance, mask);
+				count = hits.Length;
+			}
+			if (count > 1) Array.Sort(hits, 0, count, hitDistance);
+			for (int i = 0; i < count; ++i)
+			{
+				if (!HitDisplay(ref hits[i], secondary, clip)) continue;
+				hit = hits[i];
+				return true;
+			}
+			hit = mEmpty;
+			return false;
+		}
+		finally
+		{
+			if (leased)
+			{
+				currentCamera = owner;
+				if (used > 0) Array.Clear(hitBuffer, 0, used);
+				hitBufferInUse = false;
+			}
+		}
+	}
+
+	private static bool HitDisplay(ref RaycastHit hit, bool secondary, bool clip)
+	{
+		if (!secondary && MovedToSecondary != null && MovedToSecondary(hit.collider.gameObject))
+			return false;
+		return !clip || IsVisible(ref hit);
 	}
 
 	private static bool IsVisible(ref RaycastHit hit)
@@ -794,6 +848,26 @@ public class UICamera : MonoBehaviour
 
 	// Replay a lower-screen button through the same NGUI press and release machinery.
 	public static System.Func<GameObject,bool> MovedToSecondary;
+	public static System.Func<GameObject,bool> IndependentSecondaryHit;
+
+	public static bool RaycastSecondary(Collider target, Vector2 pos, out RaycastHit hit)
+	{
+		hit = mEmpty;
+		if (!target || !target.enabled || !target.gameObject.activeInHierarchy ||
+			MovedToSecondary == null || !MovedToSecondary(target.gameObject)) return false;
+		if (RaycastDisplay(pos, out hit, true) && hit.collider == target) return true;
+		// Only layouts whose controls are independent of their old neighbours
+		// can take this path. The caller enforces modal depth and input gates.
+		if (IndependentSecondaryHit == null || !IndependentSecondaryHit(target.gameObject)) return false;
+		var owner = FindCameraForLayer(target.gameObject.layer);
+		if (!owner || !owner.isActiveAndEnabled || !owner.cachedCamera.enabled ||
+			((int)owner.eventReceiverMask & (1 << target.gameObject.layer)) == 0) return false;
+		currentCamera = owner.cachedCamera;
+		float distance = owner.rangeDistance > 0f ? owner.rangeDistance : currentCamera.farClipPlane - currentCamera.nearClipPlane;
+		return target.Raycast(currentCamera.ScreenPointToRay(pos), out hit, distance) &&
+			(!owner.clipRaycasts || IsVisible(ref hit));
+	}
+
 	public static void PressSecondary(Collider target, Vector2 pos)
 	{
 		if (target == null || !target.enabled || mLockInputCount > 0) return;
@@ -806,7 +880,7 @@ public class UICamera : MonoBehaviour
 		var location = lastTouchPosition;
 		try
 		{
-			if (!Raycast(pos,out lastHit) || lastHit.collider != target) return;
+			if (!RaycastSecondary(target, pos, out lastHit)) return;
 			current = FindCameraForLayer(target.gameObject.layer);
 			if (!current) return;
 			currentTouchID = 80;
@@ -894,10 +968,10 @@ public class UICamera : MonoBehaviour
 
 	public void ProcessOthers()
 	{
-		if (MovedToSecondary!=null && !(mSel && mSel.GetComponent<UIInput>())) return;
+		inputHasFocus = mSel != null && mSel.GetComponent<UIInput>() != null;
+		if (MovedToSecondary!=null && !inputHasFocus) return;
 		currentTouchID = -100;
 		currentTouch = mController;
-		inputHasFocus = mSel != null && mSel.GetComponent<UIInput>() != null;
 		bool flag = (submitKey0 != 0 && Input.GetKeyDown(submitKey0)) || (submitKey1 != 0 && Input.GetKeyDown(submitKey1));
 		bool flag2 = (submitKey0 != 0 && Input.GetKeyUp(submitKey0)) || (submitKey1 != 0 && Input.GetKeyUp(submitKey1));
 		if (flag || flag2)

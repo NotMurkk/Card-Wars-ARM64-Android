@@ -15,6 +15,70 @@ public class IAPButtonScript : MonoBehaviour
 
 	private UIButtonTween SuccessfulPurchase;
 
+	private MarketGems market;
+	private PurchaseManager.DbProductInfo offer;
+	private UILabel priceLabel;
+	private UILabel amountLabel;
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+	internal PurchaseManager.DbProductInfo PreviewOffer => offer;
+#endif
+
+	internal static void SetFittedText(UILabel label, string value, float width, float maxScale)
+	{
+		if (label == null) return;
+		// This NGUI version can truncate dynamic fonts before shrinkToFit sees
+		// the complete string. Measure the full text in the label's parent units.
+		label.shrinkToFit = false;
+		label.lineWidth = 0;
+		label.lineHeight = 0;
+		label.maxLineCount = 0;
+		label.text = value;
+		if (label.font == null || string.IsNullOrEmpty(value)) return;
+		Vector2 size = label.font.CalculatePrintedSize(value, label.supportEncoding, label.symbolStyle);
+		float scale = Mathf.Min(maxScale, Mathf.Floor(width / Mathf.Max(1f, size.x)));
+		label.transform.localScale = new Vector3(scale, scale, 1f);
+		label.MarkAsChanged();
+	}
+
+	internal void BindTrade(MarketGems owner)
+	{
+		AllowPurchase = false;
+		market = owner;
+		// The old panel has one label. The other panels split quantity and cost.
+		Transform cost = transform.Find("Gem_Cost");
+		Transform amount = transform.parent != null ? transform.parent.Find("Gem_Amount") : null;
+		Transform legacy = transform.Find("Label");
+		priceLabel = cost != null ? cost.GetComponent<UILabel>() :
+			legacy != null ? legacy.GetComponent<UILabel>() : null;
+		amountLabel = amount == null ? null : amount.GetComponent<UILabel>();
+		offer = null;
+		if (owner != null && priceLabel != null && (amountLabel != null || legacy != null))
+			offer = Singleton<PurchaseManager>.Instance.LocalOffer(PurchaseAndroidID);
+		SetFittedText(amountLabel, offer == null ? "" : GemText(offer.gems), 318f, 50f);
+		ShowTradePrice();
+	}
+
+	internal static string GemText(int gems)
+	{
+		return gems + " " + KFFLocalization.Get(gems == 1 ? "!!GEM" : "!!GEMS");
+	}
+
+	internal void ShowTradePrice(string prompt = null)
+	{
+		if (priceLabel == null) return;
+		bool split = amountLabel != null;
+		if (offer == null) prompt = "Offline";
+		else if (prompt == null)
+		{
+			string cost = ((int)offer.price).ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+			// The split panel names the currency in its header. Keep every digit
+			// legible within the green face, even for the seven-digit offers.
+			prompt = split ? cost : GemText(offer.gems) + "\n" + cost + " C";
+		}
+		SetFittedText(priceLabel, prompt, split ? 196f : 134f, split ? 46f : 24f);
+	}
+
 	private void Start()
 	{
 		if (SuccessfulPurchase == null)
@@ -29,6 +93,11 @@ public class IAPButtonScript : MonoBehaviour
 
 	public void Setup(bool allowPurchase = true)
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			BindTrade(GetComponentInParent<MarketGems>());
+			return;
+		}
 		AllowPurchase = allowPurchase;
 		AbstractPurchaseID = PurchaseAndroidID;
 		GameObject gameObject = base.gameObject.transform.parent.Find("Gem_Amount").gameObject;
@@ -63,6 +132,12 @@ public class IAPButtonScript : MonoBehaviour
 
 	private void OnClick()
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			if (market != null && market.isActiveAndEnabled && isActiveAndEnabled && offer != null)
+				market.SelectTrade(this, offer);
+			return;
+		}
 		if (AllowPurchase)
 		{
 			Setup();

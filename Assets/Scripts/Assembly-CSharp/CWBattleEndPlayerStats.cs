@@ -119,7 +119,7 @@ public class CWBattleEndPlayerStats : MonoBehaviour
 		}
 		if (inventoryLabel != null)
 		{
-			inventoryLabel.text = pInfo.DeckManager.GetSortedInventory().Count.ToString();
+			inventoryLabel.text = pInfo.DeckManager.CardCount().ToString();
 		}
 		inventoryMaxLabel.text = pInfo.MaxInventory.ToString();
 		coinLabel.text = pInfo.Coins.ToString();

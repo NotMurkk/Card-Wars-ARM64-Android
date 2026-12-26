@@ -25,11 +25,11 @@ public class DamageAndTakeCard : CreatureScript
 	public override bool DoResult(CardScript target)
 	{
 		CreatureScript creatureScript = target as CreatureScript;
-		if (creatureScript.Health <= base.Data.Val1)
-		{
-			card = target.Data;
-		}
+		if (creatureScript == null || creatureScript.Health <= 0) return true;
 		creatureScript.TakeDamage(this, base.Data.Val1);
+		// The death callback arrives after damage reduction and multipliers.
+		// Only the creature actually killed by this hit can be claimed.
+		card = creatureScript.Health <= 0 ? target.Data : null;
 		return true;
 	}
 
@@ -37,8 +37,7 @@ public class DamageAndTakeCard : CreatureScript
 	{
 		if (deadCard == card)
 		{
-			base.GameInstance.PlaceCardInHand(base.Owner, deadCard);
-			base.GameInstance.RemoveCardFromDiscardPile(!base.Owner, deadCard);
+			base.GameInstance.MoveCardToHand(base.Owner, deadCard, base.GameInstance.GetDiscardPile(!base.Owner));
 			card = null;
 		}
 	}

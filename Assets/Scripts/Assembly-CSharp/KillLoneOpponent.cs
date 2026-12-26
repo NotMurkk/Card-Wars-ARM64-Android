@@ -58,8 +58,7 @@ public class KillLoneOpponent : SpellScript
 
 	public override bool DoResult(CardScript target)
 	{
-		CreatureScript creatureScript = target as CreatureScript;
-		creatureScript.TakeDamage(this, creatureScript.Health);
+		DestroyCreature((CreatureScript)target);
 		return true;
 	}
 }

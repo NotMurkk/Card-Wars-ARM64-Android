@@ -178,7 +178,10 @@ public class PanelManagerDeck : MonoBehaviour
 				break;
 			}
 		}
-		if (!showSortInfo)
+		// The Thor collection displays sorting on its control panel. Rebind
+		// both label states on pooled cards, even after a category change.
+		bool keepDescription = ThorProfile.LocalPlay;
+		if (!showSortInfo && !keepDescription)
 		{
 			return;
 		}
@@ -188,8 +191,10 @@ public class PanelManagerDeck : MonoBehaviour
 			return;
 		}
 		GameObject gameObject = transform.gameObject;
-		SortType primarySort = PlayerDeckManager.GetPrimarySort();
-		GameObject go = obj.transform.Find("Panel/Labels/Desc_Label").gameObject;
+		SortType primarySort = keepDescription ? SortType.NONE : PlayerDeckManager.GetPrimarySort();
+		Transform description = obj.transform.Find("Panel/Labels/Desc_Label");
+		if (!description) return;
+		GameObject go = description.gameObject;
 		if (primarySort != 0)
 		{
 			NGUITools.SetActive(go, false);

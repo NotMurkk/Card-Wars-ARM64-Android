@@ -10,7 +10,7 @@ public class UpsightContentRequest : MonoBehaviour
 
 	private void Start()
 	{
-		if (Application.identifier == "io.notmurkk.cardwars.thor") return;
+		if (ThorRuntime.LocalPlay) return;
 		Upsight.sendContentRequest(placementID, showsOverlayImmediately, shouldAnimate);
 	}
 

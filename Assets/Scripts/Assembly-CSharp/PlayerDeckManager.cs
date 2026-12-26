@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using Multiplayer;
 
@@ -391,11 +390,8 @@ public class PlayerDeckManager
 
 	public int CardCount(CardForm form)
 	{
-		if (!cardCounts.ContainsKey(form))
-		{
-			return 0;
-		}
-		return cardCounts[form];
+		int count;
+		return cardCounts.TryGetValue(form, out count) ? count : 0;
 	}
 
 	public int CardCount()
@@ -410,22 +406,21 @@ public class PlayerDeckManager
 
 	public void PrecacheCounts()
 	{
-		numCreatures = Inventory.Count((CardItem c) => c.Form.Type == CardType.Creature);
 		foreach (Deck deck in Decks)
 		{
 			deck.PrecacheCounts();
 		}
+		numCreatures = 0;
 		cardCounts.Clear();
 		foreach (CardItem item in Inventory)
 		{
-			if (cardCounts.ContainsKey(item.Form))
+			if (item.Form.Type == CardType.Creature)
 			{
-				cardCounts[item.Form] = cardCounts[item.Form] + 1;
+				numCreatures++;
 			}
-			else
-			{
-				cardCounts.Add(item.Form, 1);
-			}
+			int count;
+			cardCounts.TryGetValue(item.Form, out count);
+			cardCounts[item.Form] = count + 1;
 		}
 	}
 

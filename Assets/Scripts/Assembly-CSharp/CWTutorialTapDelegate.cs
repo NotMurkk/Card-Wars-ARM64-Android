@@ -25,7 +25,13 @@ public class CWTutorialTapDelegate : MonoBehaviour
 
 	private void Update()
 	{
-		if ((!skipFlag && (info == null || !info.Skippable)) || !Input.GetMouseButtonDown(0))
+		if (Input.GetMouseButtonDown(0))
+			TutorialTap();
+	}
+
+	internal void TutorialTap()
+	{
+		if (!skipFlag && (info == null || !info.Skippable))
 		{
 			return;
 		}

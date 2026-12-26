@@ -2,18 +2,9 @@ using System.Collections.Generic;
 
 public class ReturnHandsDrawCardsAddMP : CreatureScript
 {
-	public override void StartTurn()
-	{
-		if (GameState.Instance.ExtraMagicPoints > 0)
-		{
-			base.GameInstance.AddMagicPoints(base.Owner, GameState.Instance.ExtraMagicPoints);
-			GameState.Instance.ResetExtraMagicPoints();
-		}
-	}
-
 	public override bool CanFloop()
 	{
-		return GameState.Instance.ExtraMagicPoints == 0;
+		return !base.GameInstance.HasRedrawBonus(base.Owner);
 	}
 
 	public override int EvaluateAbility()
@@ -26,7 +17,7 @@ public class ReturnHandsDrawCardsAddMP : CreatureScript
 
 	public override void Floop()
 	{
-		GameState.Instance.ExtraMagicPoints = base.Data.Form.BaseVal2;
+		if (!base.GameInstance.TryQueueRedrawBonus(base.Owner, base.Data.Form.BaseVal2)) return;
 		TargetList.Add(this);
 		DoEffect();
 	}

@@ -119,7 +119,8 @@ public class CWFuseShowRecipe : MonoBehaviour
 		CardForm card = CardDataManager.Instance.GetCard(recipename);
 		RecipeData recipe = FusionManager.Instance.GetRecipe(card);
 		costLabel.text = recipe.cost.ToString();
-		bool flag = pInfo.Coins > recipe.cost;
+		// Match FusionManager.CanFuse when the last coin covers the recipe.
+		bool flag = ThorProfile.LocalPlay ? pInfo.Coins >= recipe.cost : pInfo.Coins > recipe.cost;
 		bool flag2 = false;
 		bool flag3 = true;
 		PlayerDeckManager deckManager = pInfo.DeckManager;

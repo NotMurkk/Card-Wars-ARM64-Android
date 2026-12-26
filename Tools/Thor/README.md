@@ -1,34 +1,47 @@
 # Card Wars on AYN Thor
 
-Use the **Card Wars Thor** icon. The separate app ID `io.notmurkk.cardwars.thor` keeps the standard app and its saves separate. This build selects the local guest profile. No username or password is required. The Thor build loads the bundled content, starts with a local guest save and avoids account and cloud-save requests. There is no online multiplayer in this profile.
+Open **Card Wars Thor**. The Android package `io.notmurkk.cardwars.thor` has its own local save and leaves the standard app separate. There is no sign-in, cloud save, online multiplayer or real-money checkout. Update in place with the same signing key. Uninstalling the game can remove your local save.
 
-## Playing on two screens
+## Using both displays
 
-The same Unity scenes own the game on both displays. The Android presentation displays an additional render pass of the original NGUI widgets. Their materials, animations, and click handlers remain part of the scene. The upper display keeps the world, map, characters and combat. When there is no action on the lower display it shows the table.
+| Situation | Upper display | Lower display and controls |
+| --- | --- | --- |
+| Start and main table | The world and characters | Tap or press A to start. The original menu buttons open Cards, Chests, Store, Extras, Options and Battle. |
+| Map | Map, encounters and player marker | Preview an encounter, choose deck and leader, inspect known reward cards and confirm Play. L/R step through unlocked encounters. Touch a marker directly or use the D-pad. |
+| Deck and collection | Card grid or deck | Inspect the selected card, sort by different attributes, edit and confirm. Shoulders change pages. |
+| Store | The table, or a preview with price and resulting balance | Pick an offer and confirm. Trade coins for gems locally. A price preview does not spend currency. |
+| Starting a battle | The four lanes | Choose each landscape and its slot with A or touch. Swipe the first-player spinner or press A, then continue. |
+| During a turn | Both players, board, lane highlights and combat | The seven hand slots hold cards or dotted placeholders. The tray has magic, lane targets, available FLOOP actions and Battle. |
+| Attack and defense | The action | When the original timing wheel appears, press A or tap below to stop it. The Battle Wheel setting must be on. |
 
-- At the main table, tap the original menu buttons below. Use the top screen for scene elements like the map markers and characters.
-- On the quest map, choose a marker above. Check the two heroes and their landscapes below. The reward cards, chest and Play button share the bottom row.
-- The opening landscape drags and first-player spin still use the upper screen.
-- In battle, tap a card and choose a lane below or touch a lane on the upper board. You can also use the stick, directional buttons or shoulder buttons to choose a card. A selects, A confirms the target, and B cancels. The active landscape rises in the center of the tray. Tap an already selected card for its original zoom view. A drag from a card to a lower landscape resolves when you lift your finger.
-- When a creature description or hero ability appears, touch the panel below to dismiss it. Some tutorial messages also require tapping the upper display.
-- When the original timing wheel appears, tap the lower screen or press A. Timing is scored by the same battle coroutine as a top-screen tap.
-- A and B refer to Unity joystick buttons 0 and 1. The physical labels can vary by device profile. Upper-screen touch remains available for pause and hero portraits. Controller shortcuts for those actions use buttons 7 and 3 respectively, subject to the game's input gates. Physical controller behavior still needs testing on the handheld.
+The left stick or D-pad moves focus. A selects a card and A again confirms its lane. B backs out. L/R cycle the hand. X inspects a selected card or focuses an available FLOOP. Y opens hero information, and Start pauses. The right stick is mapped for map panning. These are the intended Android gamepad bindings. Hardware profiles may change how the sticks and face labels map.
 
-## Collection
+Touch a card and then either a lane below or its place on the board above. You can also drag a card to a lower target. Tap the selected card again to inspect it. The game keeps its original lane, faction, leader and tutorial restrictions. When there is nothing to press, the lower display returns to the wood table. If the second display disconnects the original upper-screen interface can take over.
 
-Battles no longer deduct stamina hearts. The HUD stays at 5/5 Full while the saved stamina maximum and bonuses remain intact. Combat HP is unchanged. Halloween and Christmas themes and chest windows, calendar gifts, and seven dated quests recur on their original schedule. Normal quest prerequisites remain in place.
+## Rewards and collection
 
-The normal coin chest preserves positive weights and gives each other playable card a weight of one. This covers the fork's creatures, spells and buildings year-round, including gold and holiday variants. The leader pool and premium chest schedules remain separate. Scripted tutorial reveals still use their original rewards. Chest prices are unchanged. No separate Kingdom database is included.
+- Battles cost zero hearts. The counter stays **5/5 Full**, including after upgrades. Hero and creature health still determine combat. A former heart is worth 1,000 coins on the calendar, daily wheel and first-win quest rewards. Replays do not repay the first-win bonus.
+- The purple number is magic to play the card. The gold stars indicate rarity. FLOOP has its own cost. For example, Fruit Cake costs one magic and has five stars.
+- The ordinary coin chest awards a card you currently lack while any are missing. Relative weights are recalculated over the missing cards. If you sell or craft away the last copy, it becomes eligible again. Once all 416 are in the box, regular weighted repeats resume. Variants have separate IDs. Leaders unlock separately. A full box must have room before checkout.
+- The set in this checkout contains 341 creatures, 48 spells, 27 buildings and 72 leaders. It uses the fork's artwork and scripts. No separate Kingdom card set is included.
+- All 27 premium events from the final full calendar recur annually on the device clock. The newer event wins a January overlap and the previous one resumes if it is still active. Christmas is active through December 25. Each holiday chest includes all 17 matching seasonal cards. The three unlisted Halloween cards have weight 100, the eight additional Christmas cards have weight 50. These are relative draw weights. Other event, key and wheel columns keep their existing amounts.
 
-Run `python Tools/Thor/card-index.py index.csv` from the checkout to enumerate all integer rolls of the default coin chest and export the weights and chances. A roll is independent of previous pulls.
+Use the exporter from the checkout root. Dates use the computer’s local time zone. For a specific box, supply `--owned my-cards.txt` with one internal card ID per line and repeat it for additional copies. An omitted list represents an empty collection.
 
-## Build
+```powershell
+python -B Tools/Thor/card-index.py cards.csv --at 2026-12-25 --calendar events.csv
+pwsh -NoProfile -File Tools/Thor/tests/Test-Thor.ps1
+```
 
-Use Unity 2022.3.62f3 with Android Build Support, SDK, NDK and OpenJDK. Switch to Android and run **Tools → Thor → Build Android ARM64**. The APK goes to `Build/CardWars-Thor.apk` unless the environment variable `THOR_APK` overrides it. Keep the same signing key for updates.
+## Building and checking the app
 
-**Tools → Thor → Validate card bindings** instantiates the actual card and leader scripts, computes costs and calls play checks in a test match with empty lanes. This does not exercise all effects or combat combinations.
+Use Unity 2022.3.62f3 with Android Build Support, SDK, NDK and OpenJDK. Select Android and **Tools → Thor → Build Android ARM64**. The default destination is `Build/CardWars-Thor.apk`. Set `THOR_APK` to choose another destination or `THOR_REBUILD_PLAYER_DATA=1` for a clean player-data build after changes to the scene processor. Use the same signing key when updating an installation.
 
-The Android library source is in `HandPanel.java`. Rebuild with Unity's own JDK before opening the project.
+**Tools → Thor → Validate card bindings** instantiates the card and leader scripts, evaluates costs and checks legal placement in an empty test match. The host suite exercises weighted draws, first wins, repeat settlement, seasonal card effects, layouts, controller navigation and calendar boundaries. These tests cover specific cases. They do not prove every card interaction in every deck.
+
+**Tools → Thor → Build isolated device test** uses a separate QA app. The optional Editor methods `BuildWalletTest` and `BuildCollectionTest` seed only the disposable QA save. `BuildTutorialTest` uses another package for first-run checks. The player build excludes the test code.
+
+The included Android panel library can be rebuilt using the JDK and SDK supplied by Unity.
 
 ```powershell
 $android = 'C:\Program Files\Unity\Hub\Editor\2022.3.62f3\Editor\Data\PlaybackEngines\AndroidPlayer'

@@ -124,6 +124,8 @@ public class MenuController : ReloadHandler
 
     private MenuStartupStates MenuStartupState;
 
+	private AsyncLoader[] startupLoaders;
+
 	private bool mainMenuFlowActive;
 
 	private bool gachaFlowActive;
@@ -146,7 +148,29 @@ public class MenuController : ReloadHandler
 
 	private void Start()
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			// These three loaders are fixed on the scene's z_LoadingManager.
+			if (AsyncLoaders != null) startupLoaders = AsyncLoaders.GetComponents<AsyncLoader>();
+			ShortenMenuTween(StartShow, "1_StartButton", 0f, 0.24f);
+			ShortenMenuTween(MainMenuShow, "9_MainMenuButtons", 0.1f, 0.2f);
+		}
 		MenuStartupState = ((GlobalFlags.Instance.ReturnToMainMenu || GlobalFlags.Instance.ReturnToBuildDeck) ? MenuStartupStates.Returning_To_Menu : MenuStartupStates.Logo_Panel_Visible);
+	}
+
+	// Keep the original direction, easing and tutorial callbacks.
+	private static void ShortenMenuTween(GameObject control, string panel, float delay, float duration)
+	{
+		if (control == null) return;
+		foreach (var action in control.GetComponents<UIButtonTween>())
+		{
+			var target = action.tweenTarget;
+			if (target == null || target.name != panel) continue;
+			var tween = target.GetComponent<TweenTransform>();
+			if (tween == null || tween.tweenGroup != action.tweenGroup) continue;
+			tween.delay = Mathf.Min(tween.delay, delay);
+			tween.duration = Mathf.Min(tween.duration, duration);
+		}
 	}
 
 	private void Update()
@@ -217,6 +241,7 @@ public class MenuController : ReloadHandler
 			{
 				return;
 			}
+			ThorLoad.Mark("startup-checked");
 			MenuStartupState = MenuStartupStates.Startup_Checklist;
 		}
 		if (MenuStartupState == MenuStartupStates.Startup_Checklist)
@@ -240,7 +265,7 @@ public class MenuController : ReloadHandler
 			}
 			else
 			{
-				SwitchToStart(0.5f);
+				SwitchToStart(ThorProfile.LocalPlay ? 0.05f : 0.5f);
 				MenuStartupState = MenuStartupStates.Startup_Complete;
 			}
 		}
@@ -353,7 +378,7 @@ public class MenuController : ReloadHandler
 		{
 			return true;
 		}
-		AsyncLoader[] components = AsyncLoaders.GetComponents<AsyncLoader>();
+		AsyncLoader[] components = startupLoaders ?? AsyncLoaders.GetComponents<AsyncLoader>();
 		AsyncLoader[] array = components;
 		foreach (AsyncLoader asyncLoader in array)
 		{
@@ -402,13 +427,21 @@ public class MenuController : ReloadHandler
 		{
 			yield return new WaitForSeconds(waitSecs);
 		}
-		TFUtils.DebugLog("SwitchToStartCoroutine -- Getting product data", "iap");
-		Singleton<PurchaseManager>.Instance.GetProductData(null);
+		if (ThorProfile.LocalPlay)
+		{
+			ThorLoad.Mark("title-ready");
+		}
+		else
+		{
+			TFUtils.DebugLog("SwitchToStartCoroutine -- Getting product data", "iap");
+			Singleton<PurchaseManager>.Instance.GetProductData(null);
+		}
 		TransitionState(StartShow, MenuStates.Start);
 	}
 
 	public void SwitchToMainMenu()
 	{
+		ThorLoad.Mark("main-menu");
 		TransitionState(MainMenuShow, MenuStates.MainMenu);
 		StartCoroutine(MainMenuItems());
 	}
@@ -432,6 +465,7 @@ public class MenuController : ReloadHandler
 		{
 			if (MenuState == MenuStates.MainMenu && ActivateCalendar())
 			{
+				if (ThorProfile.LocalPlay) mainMenuFlowActive = false;
 				yield break;
 			}
 			yield return StartCoroutine(ShowPlacement("main_menu", 1.5f));
@@ -455,8 +489,10 @@ public class MenuController : ReloadHandler
 	private IEnumerator ShowCalendar()
 	{
 		UICamera.useInputEnabler = true;
-		yield return new WaitForSeconds(1f);
+		// The local home entrance finishes after its 0.1s delay and 0.2s tween.
+		yield return new WaitForSeconds(ThorProfile.LocalPlay ? 0.35f : 1f);
 		UICamera.useInputEnabler = false;
+		ThorLoad.Mark("calendar-open");
 		CalendarShow.Play(true);
 		yield return null;
 	}
@@ -511,6 +547,7 @@ public class MenuController : ReloadHandler
 
 	private IEnumerator ShowPlacement(string placement, float waitSecs = 0f)
 	{
+		if (ThorProfile.LocalPlay) yield break;
 		PlayerInfoScript pinfo = PlayerInfoScript.GetInstance();
 		if (!(null == pinfo) && pinfo.IsCalendarUnlocked())
 		{

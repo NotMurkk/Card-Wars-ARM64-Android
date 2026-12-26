@@ -149,6 +149,7 @@ public class CWBattleIntroController : MonoBehaviour
 	private IEnumerator TriggerBattleIntro()
 	{
 		OnIntroReady();
+		ThorLoad.Mark("battle-intro");
 		CWCharacterAnimController animCtrl = CWCharacterAnimController.GetInstance();
 		animCtrl.playAnim(0, CharAnimType.IntroP1, WrapMode.Once, CharAnimType.CardIdle, WrapMode.Loop, true);
 		animCtrl.playAnim(1, CharAnimType.IntroP2, WrapMode.Once, CharAnimType.CardIdle, WrapMode.Loop, true);
@@ -194,6 +195,7 @@ public class CWBattleIntroController : MonoBehaviour
 
 	public void FinishIntro()
 	{
+		ThorLoad.Mark("battle-intro-done");
 		if (CameraTarget != null)
 		{
 			CameraTarget.followFlag = true;

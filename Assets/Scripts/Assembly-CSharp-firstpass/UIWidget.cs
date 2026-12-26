@@ -18,6 +18,26 @@ public abstract class UIWidget : MonoBehaviour
 
 	public static BetterList<UIWidget> list = new BetterList<UIWidget>();
 
+	// Allow a secondary renderer to retain immutable geometry until NGUI changes it.
+	public static uint hierarchyRevision { get; private set; }
+	public uint geometryRevision { get; private set; }
+	private uint submittedRevision = uint.MaxValue;
+	private int submittedFingerprint;
+
+	public int SecondaryFingerprint
+	{
+		get
+		{
+			if (geometryRevision != submittedRevision)
+			{
+				submittedFingerprint = mGeom.SecondaryFingerprint();
+				submittedRevision = geometryRevision;
+			}
+			return submittedFingerprint;
+		}
+	}
+	public bool hasGeometry { get { return mGeom.hasVertices; } }
+
 	[HideInInspector]
 	[SerializeField]
 	private Color mColor = Color.white;
@@ -388,6 +408,7 @@ public abstract class UIWidget : MonoBehaviour
 
 	public void ParentHasChanged()
 	{
+		hierarchyRevision++;
 		if (mPanel != null)
 		{
 			UIPanel uIPanel = UIPanel.Find(cachedTransform);
@@ -408,6 +429,7 @@ public abstract class UIWidget : MonoBehaviour
 	protected virtual void OnEnable()
 	{
 		list.Add(this);
+		hierarchyRevision++;
 		mChanged = true;
 		mPanel = null;
 	}
@@ -430,6 +452,7 @@ public abstract class UIWidget : MonoBehaviour
 	protected virtual void OnDisable()
 	{
 		list.Remove(this);
+		hierarchyRevision++;
 		RemoveFromPanel();
 	}
 
@@ -495,6 +518,7 @@ public abstract class UIWidget : MonoBehaviour
 			mLastAlpha = num;
 			if (mChanged)
 			{
+				geometryRevision++;
 				mChanged = false;
 				if (isVisible)
 				{

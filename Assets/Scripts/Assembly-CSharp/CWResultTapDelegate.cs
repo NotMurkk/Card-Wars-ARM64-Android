@@ -27,7 +27,11 @@ public class CWResultTapDelegate : MonoBehaviour
 
 	private void Update()
 	{
-		if (Input.GetMouseButtonDown(0) && !disableFlag)
+		bool pressed = Input.GetMouseButtonDown(0);
+#if UNITY_ANDROID && !UNITY_EDITOR
+		pressed |= ThorHand.ConsumeResultPress(this);
+#endif
+		if (pressed && !disableFlag)
 		{
 			buttonObj.SendMessage(functionName, SendMessageOptions.DontRequireReceiver);
 			disableFlag = true;

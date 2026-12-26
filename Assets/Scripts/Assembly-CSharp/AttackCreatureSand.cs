@@ -142,7 +142,8 @@ public class AttackCreatureSand : SpellScript
 	{
 		CreatureScript creatureScript = target as CreatureScript;
 		CreatureScript creature = target.CurrentLane.OpponentLane.GetCreature();
-		creatureScript.TakeDamage(this, creature.ATK);
+		// The selected creature is attacking, so its lane gets the victory.
+		creatureScript.TakeDamage(creature, creature.ATK);
 		return true;
 	}
 }

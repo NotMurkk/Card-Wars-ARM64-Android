@@ -17,12 +17,14 @@ public class KFFPlayhavenReward : MonoBehaviour
 
 	private void OnEnable()
 	{
+		if (ThorProfile.LocalPlay) return;
 		UpsightManager.unlockedRewardEvent += OnUpsightRewardGiven;
 		UpsightManager.makePurchaseEvent += UpsightPurchase;
 	}
 
 	private void OnDisable()
 	{
+		if (ThorProfile.LocalPlay) return;
 		UpsightManager.unlockedRewardEvent -= OnUpsightRewardGiven;
 		UpsightManager.makePurchaseEvent -= UpsightPurchase;
 	}

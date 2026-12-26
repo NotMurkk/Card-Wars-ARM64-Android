@@ -141,34 +141,48 @@ public class GatchaRevealScript : MonoBehaviour
 		{
 			return;
 		}
-		Reveal = true;
 		CWGachaController instance = CWGachaController.GetInstance();
-		PlayerInfoScript instance2 = PlayerInfoScript.GetInstance();
-		instance.canChooseChest = true;
-		string text = instance.cardID;
-		if (instance.OpenPremiumChestForFree)
+		if (ThorProfile.LocalPlay)
 		{
-			instance.OpenPremiumChestForFree = false;
-			text = "Building_ComfyCave";
-		}
-		if (instance.OpenPremiumChestWithKey)
-		{
-			instance.OpenPremiumChestWithKey = false;
-		}
-		CardForm card = CardDataManager.Instance.GetCard(text);
-		CardData = new CardItem(card);
-		if (SQUtils.StartsWith(text, "leader_"))
-		{
-			LeaderItem leaderItem = LeaderManager.Instance.AddNewLeader(text);
-			if (leaderItem != null)
-			{
-				UpdateLeader(leaderItem);
-			}
+			// A late animation can display one existing receipt, never mint a second prize.
+			LeaderItem leader;
+			var opener = instance.yesButton.GetComponent<CWGachaOpenChest>();
+			if (opener == null || !opener.TakePrize(out CardData, out leader)) return;
+			Reveal = true;
+			instance.canChooseChest = true;
+			if (leader != null) UpdateLeader(leader);
+			else UpdateCard();
 		}
 		else
 		{
-			instance2.DeckManager.AddCard(CardData);
-			UpdateCard();
+			Reveal = true;
+			PlayerInfoScript instance2 = PlayerInfoScript.GetInstance();
+			instance.canChooseChest = true;
+			string text = instance.cardID;
+			if (instance.OpenPremiumChestForFree)
+			{
+				instance.OpenPremiumChestForFree = false;
+				text = "Building_ComfyCave";
+			}
+			if (instance.OpenPremiumChestWithKey)
+			{
+				instance.OpenPremiumChestWithKey = false;
+			}
+			CardForm card = CardDataManager.Instance.GetCard(text);
+			CardData = new CardItem(card);
+			if (SQUtils.StartsWith(text, "leader_"))
+			{
+				LeaderItem leaderItem = LeaderManager.Instance.AddNewLeader(text);
+				if (leaderItem != null)
+				{
+					UpdateLeader(leaderItem);
+				}
+			}
+			else
+			{
+				instance2.DeckManager.AddCard(CardData);
+				UpdateCard();
+			}
 		}
 		TweenScale[] componentsInChildren = CardObj.GetComponentsInChildren<TweenScale>(true);
 		TweenScale[] array = componentsInChildren;
@@ -186,8 +200,11 @@ public class GatchaRevealScript : MonoBehaviour
 		prizeTween.Play(true);
 		prizeTween.Reset();
 		tweenPlayed = true;
-		TutorialMonitor.Instance.TriggerTutorial(TutorialTrigger.GatchaTutorialSave);
-		PlayerInfoScript.GetInstance().Save();
+		if (!ThorProfile.LocalPlay)
+		{
+			TutorialMonitor.Instance.TriggerTutorial(TutorialTrigger.GatchaTutorialSave);
+			PlayerInfoScript.GetInstance().Save();
+		}
 	}
 
 	private void OnClick()

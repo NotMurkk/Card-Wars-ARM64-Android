@@ -163,6 +163,10 @@ public class CWTutorialsPopup : MonoBehaviour
 			}
 			target = null;
 			popup = CreatePopup(tutorialInfo);
+#if UNITY_ANDROID && !UNITY_EDITOR
+			if (ThorProfile.LocalPlay)
+				ThorHand.TrackTutorial(popup, list);
+#endif
 			foreach (GameObject item in list)
 			{
 				if (item != null && item.GetComponent<Collider>() != null && item.GetComponent<Collider>().enabled)
