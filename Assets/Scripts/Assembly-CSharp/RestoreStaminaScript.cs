@@ -18,7 +18,7 @@ public class RestoreStaminaScript : MonoBehaviour
 		{
 			return;
 		}
-		if (instance.Stamina >= instance.Stamina_Max)
+		if (ThorProfile.LocalPlay || instance.Stamina >= instance.Stamina_Max)
 		{
 			full.enabled = true;
 			full.Play(true);

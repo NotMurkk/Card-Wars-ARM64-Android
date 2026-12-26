@@ -1,29 +1,36 @@
-# Android on AYN Thor
+# Card Wars on AYN Thor
 
-Use Unity 2022.3.62f3 with Android Build Support, SDK, NDK and OpenJDK. Open **Tools → Thor → Validate card bindings** to create each card and leader script through the same factories used by the game. The check validates play and cost signatures, calculates costs using the table values and checks whether the game can query each leader's play condition. Battle effects, drops and event rewards still require in-game testing.
+Use the **Card Wars Thor** icon. The separate app ID `io.notmurkk.cardwars.thor` keeps the standard app and its saves separate. This build selects the local guest profile. No username or password is required. The Thor build loads the bundled content, starts with a local guest save and avoids account and cloud-save requests. There is no online multiplayer in this profile.
 
-Switch to Android and choose **Tools → Thor → Build Android ARM64**. The build command writes `Build/CardWars-Thor.apk` unless the environment variable `THOR_APK` specifies a different output path. It uses a separate package, `io.notmurkk.cardwars.thor`, and leaves the standard game’s local data alone. Keep the same signing key when updating this package.
+## Playing on two screens
 
-## Playing
+The same Unity scenes own the game on both displays. The Android presentation displays an additional render pass of the original NGUI widgets. Their materials, animations, and click handlers remain part of the scene. The upper display keeps the world, map, characters and combat. When there is no action on the lower display it shows the table.
 
-The top screen runs the original game. The lower screen shows a live touch surface for the same game, including menus, card placement and timing actions. It forwards a single contact at a time. On Android firmware that does not advertise a 1080 × 1240 presentation display, only the regular upper screen is used.
+- At the main table, tap the original menu buttons below. Use the top screen for scene elements like the map markers and characters.
+- On the quest map, choose a marker above. Check the two heroes and their landscapes below. The reward cards, chest and Play button share the bottom row.
+- The opening landscape drags and first-player spin still use the upper screen.
+- In battle, tap a card and choose a lane below or touch a lane on the upper board. You can also use the stick, directional buttons or shoulder buttons to choose a card. A selects, A confirms the target, and B cancels. The active landscape rises in the center of the tray. Tap an already selected card for its original zoom view. A drag from a card to a lower landscape resolves when you lift your finger.
+- When a creature description or hero ability appears, touch the panel below to dismiss it. Some tutorial messages also require tapping the upper display.
+- When the original timing wheel appears, tap the lower screen or press A. Timing is scored by the same battle coroutine as a top-screen tap.
+- A and B refer to Unity joystick buttons 0 and 1. The physical labels can vary by device profile. Upper-screen touch remains available for pause and hero portraits. Controller shortcuts for those actions use buttons 7 and 3 respectively, subject to the game's input gates. Physical controller behavior still needs testing on the handheld.
 
-- Tap or drag directly on the lower board. The lower image refreshes at up to 25 fps, so the top screen is the better reference for close timing.
-- In battle, tap a hand entry for details. Drag from an entry onto the lower board to start the same gesture from the matching card on the upper screen.
-- Move the cursor with the stick. Use the first face button to press or hold, the second to cancel a drag, and the shoulder buttons to move between cards. Physical labels can differ with the Thor’s controller profile.
-- The original upper touch controls remain available. Avoid using both screens simultaneously for one drag.
+## Collection
 
-## Maintenance
+Battles no longer deduct stamina hearts. The HUD stays at 5/5 Full while the saved stamina maximum and bonuses remain intact. Combat HP is unchanged. Halloween and Christmas themes and chest windows, calendar gifts, and seven dated quests recur on their original schedule. Normal quest prerequisites remain in place.
 
-The primary Unity instance owns the game state. The Android library samples only this activity’s surface and keeps frames in memory. It does not request screen-recording, accessibility or overlay permissions. The plugin closes when paused and rediscovers the lower panel after resume. The game’s own server configuration is independent of this panel.
+The normal coin chest preserves positive weights and gives each other playable card a weight of one. This covers the fork's creatures, spells and buildings year-round, including gold and holiday variants. The leader pool and premium chest schedules remain separate. Scripted tutorial reveals still use their original rewards. Chest prices are unchanged. No separate Kingdom database is included.
 
-The library source is in `HandPanel.java`. To regenerate the AAR before opening Unity, use Python 3.9 or later and run the following from the checkout root.
+Run `python Tools/Thor/card-index.py index.csv` from the checkout to enumerate all integer rolls of the default coin chest and export the weights and chances. A roll is independent of previous pulls.
+
+## Build
+
+Use Unity 2022.3.62f3 with Android Build Support, SDK, NDK and OpenJDK. Switch to Android and run **Tools → Thor → Build Android ARM64**. The APK goes to `Build/CardWars-Thor.apk` unless the environment variable `THOR_APK` overrides it. Keep the same signing key for updates.
+
+**Tools → Thor → Validate card bindings** instantiates the actual card and leader scripts, computes costs and calls play checks in a test match with empty lanes. This does not exercise all effects or combat combinations.
+
+The Android library source is in `HandPanel.java`. Rebuild with Unity's own JDK before opening the project.
 
 ```powershell
 $android = 'C:\Program Files\Unity\Hub\Editor\2022.3.62f3\Editor\Data\PlaybackEngines\AndroidPlayer'
 python Tools/Thor/rebuild-panel.py --javac "$android\OpenJDK\bin\javac.exe" --android-jar "$android\SDK\platforms\android-34\android.jar"
 ```
-
-## Scope
-
-These changes use the fork's existing cards, leader abilities, scenes and progression. There is no separate Kingdom database. The calendar repeats the existing seasonal schedules. October and December themes, the two seasonal chest windows and seven dated quests use the original data. Normal unlock requirements remain in place. Starting a battle no longer consumes stamina hearts. Combat HP still works.

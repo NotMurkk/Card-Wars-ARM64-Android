@@ -37,7 +37,24 @@ public class DungeonStageItem : MonoBehaviour
 	{
 		Stage = stage;
 		QuestData = QuestManager.Instance.GetDungeonQuest(stage.ID);
-		LabelGemCost.text = stage.HeartCost.ToString();
+		if (ThorProfile.LocalPlay)
+		{
+			LabelGemCost.text = string.Empty;
+			Transform group = LabelGemCost.transform.parent;
+			Transform icon = group.Find("Icon_BattleEnergy");
+			if (icon != null) icon.gameObject.SetActive(false);
+			Transform caption = group.Find("Label_Battle");
+			if (caption != null)
+			{
+				UILabel label = caption.GetComponent<UILabel>();
+				if (label != null) label.pivot = UIWidget.Pivot.Center;
+				caption.localPosition = new Vector3(0f, 0f, caption.localPosition.z);
+			}
+		}
+		else
+		{
+			LabelGemCost.text = stage.HeartCost.ToString();
+		}
 		string text = KFFLocalization.Get("!!AREA_INDEX");
 		text = text.Split()[0];
 		LabelIndex.text = text + " " + stage.Index;
@@ -52,7 +69,7 @@ public class DungeonStageItem : MonoBehaviour
 
 	private void UpdateStatus()
 	{
-		bool flag = Stage.HeartCost > PlayerInfoScript.GetInstance().Stamina;
+		bool flag = !ThorProfile.LocalPlay && Stage.HeartCost > PlayerInfoScript.GetInstance().Stamina;
 		bool flag2 = LeaderManager.Instance.IsLeaderFromFC(QuestData.LeaderID);
 		Deck selectedDeckCopy = PlayerInfoScript.GetInstance().GetSelectedDeckCopy();
 		bool flag3 = selectedDeckCopy.Leader.Form.FCWorld != flag2;

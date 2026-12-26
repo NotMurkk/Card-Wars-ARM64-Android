@@ -4,6 +4,7 @@ public class SLOTOmniture : SLOTGameSingleton<SLOTOmniture>
 {
 	private void Start()
 	{
+		if (ThorProfile.LocalPlay) return;
 		if (Application.platform == RuntimePlatform.Android)
 		{
 			AndroidJavaClass androidJavaClass = new AndroidJavaClass("com.adobe.adms.TrackingHelper");
@@ -19,6 +20,7 @@ public class SLOTOmniture : SLOTGameSingleton<SLOTOmniture>
 
 	private void OnApplicationPause(bool paused)
 	{
+		if (ThorProfile.LocalPlay) return;
 		if (Application.platform != RuntimePlatform.Android)
 		{
 			return;

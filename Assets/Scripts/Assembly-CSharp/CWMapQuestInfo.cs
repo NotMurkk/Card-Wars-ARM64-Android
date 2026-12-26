@@ -55,6 +55,13 @@ public class CWMapQuestInfo : MonoBehaviour
 		{
 			switch (uISprite.name)
 			{
+			case "Battle":
+				if (ThorProfile.LocalPlay && uISprite.transform.parent.name == "BattleButtonRoot")
+				{
+					uISprite.spriteName = "uiButtonGreen";
+					uISprite.type = UISprite.Type.Sliced;
+				}
+				break;
 			case "OpponentPortrait":
 				uISprite.atlas = LeaderManager.Instance.GetUiAtlas(currentQuest.Opponent.PortraitAtlas);
 				uISprite.spriteName = currentQuest.Opponent.PortraitSprite.Replace("Frame", "Hero");
@@ -83,6 +90,16 @@ public class CWMapQuestInfo : MonoBehaviour
 			if (uILabel.name == "Level")
 			{
 				uILabel.text = currentQuest.QuestLabel;
+			}
+			if (ThorProfile.LocalPlay && uILabel.name == "StaminaLabel" && uILabel.transform.parent.name == "BattleButtonRoot")
+			{
+				var t = uILabel.transform;
+				uILabel.gameObject.SetActive(true);
+				uILabel.enabled = true;
+				uILabel.depth = 9;
+				uILabel.pivot = UIWidget.Pivot.Center;
+				uILabel.text = KFFLocalization.Get("!!QM_F_PLAY");
+				t.localPosition = new Vector3(-36f, -3f, t.localPosition.z);
 			}
 			if (uILabel.name == "Stamina")
 			{

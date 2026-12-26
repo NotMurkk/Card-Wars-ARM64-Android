@@ -59,7 +59,6 @@ public class TFUtils
 		DeviceID = SystemInfo.deviceUniqueIdentifier;
 		DeviceName = SystemInfo.deviceName;
 		FacebookID = ((fbid != null) ? fbid : DeviceID);
-		DebugLog("This device is: " + DeviceID + ". FacebookID is:" + FacebookID);
 		string text = SystemInfo.deviceModel.ToLower();
 		int num = text.IndexOf("amazon");
 		if (num >= 0)

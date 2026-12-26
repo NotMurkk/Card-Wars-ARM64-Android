@@ -121,6 +121,7 @@ public static class ThorBuild
             throw new BuildFailedException("Switch to the Android target first.");
         var target = BuildTargetGroup.Android;
         var id = PlayerSettings.GetApplicationIdentifier(target);
+        var existing = PlayerSettings.GetPreloadedAssets();
         var title = PlayerSettings.productName;
         var backend = PlayerSettings.GetScriptingBackend(target);
         var arch = PlayerSettings.Android.targetArchitectures;
@@ -139,6 +140,11 @@ public static class ThorBuild
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)26;
             PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)34;
+            // Keep the original table and landscape sheets available in every scene.
+            var art = new[] {"TreeFort_Table","TreeFort_Christmas_Table","TreeFort_Halloween_Table","TreeFort_Floor","LandscapeAtlas"}
+                .Select(n=>AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Texture2D/"+n+".png")).ToArray();
+            if (art.Any(t=>t==null)) throw new BuildFailedException("Missing table or landscape atlas");
+            PlayerSettings.SetPreloadedAssets(existing.Concat(art).Distinct().ToArray());
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 scenes = EditorBuildSettings.scenes.Where(s=>s.enabled).Select(s=>s.path).ToArray(),
                 locationPathName = dest, target = BuildTarget.Android, options = BuildOptions.None
@@ -149,6 +155,7 @@ public static class ThorBuild
         }
         finally
         {
+            PlayerSettings.SetPreloadedAssets(existing);
             PlayerSettings.SetApplicationIdentifier(target,id);
             PlayerSettings.productName = title;
             PlayerSettings.SetScriptingBackend(target,backend);

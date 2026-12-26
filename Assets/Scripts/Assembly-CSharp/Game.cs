@@ -164,7 +164,7 @@ public class Game
 
 	public Game()
 	{
-		_finishedAccess = false;
+		_finishedAccess = ThorProfile.LocalPlay;
 		_finishedSave = true;
 	}
 
@@ -176,54 +176,63 @@ public class Game
 
 	public void CheckFromNetwork(string key, Session session)
 	{
+		if (ThorProfile.LocalPlay) return;
 		_finishedAccess = false;
 		session.WebFileServer.CheckGameData(session.AsyncFileResponder(key));
 	}
 
 	public void LoadFromNetwork(string key, Session session)
 	{
+		if (ThorProfile.LocalPlay) return;
 		_finishedAccess = false;
 		session.WebFileServer.GetGameData(session.AsyncFileResponder(key));
 	}
 
 	public void DeleteFromNetwork(string key, Session session)
 	{
+		if (ThorProfile.LocalPlay) return;
 		_finishedAccess = false;
 		session.WebFileServer.DeleteGameData(session.AsyncFileResponder(key));
 	}
 
 	public void AssignFacebookIDToUser(string key, string facebookID, Session session)
 	{
+		if (ThorProfile.LocalPlay) return;
 		_finishedAccess = false;
 		session.WebFileServer.AssignFacebookIDToUser(session.AsyncFileResponder(key), facebookID);
 	}
 
 	public void GetMessage(string key, string id, Session session)
 	{
+		if (ThorProfile.LocalPlay) return;
 		_finishedAccess = false;
 		session.WebFileServer.GetMessage(session.AsyncFileResponder(key), id);
 	}
 
 	public void GetMessagesList(string key, Session session)
 	{
+		if (ThorProfile.LocalPlay) return;
 		_finishedAccess = false;
 		session.WebFileServer.GetMessageList(session.AsyncFileResponder(key));
 	}
 
 	public void GetUserInfo(string key, Session session)
 	{
+		if (ThorProfile.LocalPlay) return;
 		_finishedAccess = false;
 		session.WebFileServer.GetUserInfo(session.AsyncFileResponder(key));
 	}
 
 	public void GetServerVersion(string key, Session session)
 	{
+		if (ThorProfile.LocalPlay) return;
 		_finishedAccess = false;
 		session.WebFileServer.GetServerVersion(session.AsyncFileResponder(key));
 	}
 
 	public void SaveToServer(Session session, string gameData)
 	{
+		if (ThorProfile.LocalPlay) return;
 		if (gameData == null)
 		{
 			TFUtils.DebugLog("Null gameData, not saving to server", "saveload");
@@ -286,7 +295,6 @@ public class Game
 	{
 		if (gameFile != null)
 		{
-			TFUtils.DebugLog("Game.SaveLocally: " + json_gamestate, "saveload");
 			GameCrypto.EncryptAndSave(gameFile, json_gamestate);
 		}
 	}
@@ -294,7 +302,6 @@ public class Game
 	public string LoadLocally()
 	{
 		string text = gameFile;
-		TFUtils.DebugLog("Gamefile location: " + text, "saveload");
 		string contents = TFUtils.ReadFile(text);
 		return GameCrypto.Decrypt(contents);
 	}
@@ -307,7 +314,6 @@ public class Game
 	public void ClearCachedSaveState(Session session)
 	{
 		string text = session.ThePlayer.CacheFile("game.json");
-		TFUtils.DebugLog("Clearing cached save state: " + text, "saveload");
 		TFUtils.DeleteFile(text);
 		session.WebFileServer.DeleteETagFile();
 	}
@@ -317,9 +323,7 @@ public class Game
 		string text = p.CacheDir();
 		if (Directory.Exists(text))
 		{
-			TFUtils.DebugLog("Removing directory: " + text);
 			Directory.Delete(text, true);
-			TFUtils.DebugLog("Removing file: " + p.LastPlayedFile());
 			File.Delete(p.LastPlayedFile());
 			if (Directory.Exists(Player.LOCAL_TEXTURE_CACHE_DIRECTORY))
 			{

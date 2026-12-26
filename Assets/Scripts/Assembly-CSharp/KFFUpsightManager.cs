@@ -30,6 +30,7 @@ public class KFFUpsightManager : MonoBehaviour
 
 	private void Start()
 	{
+		if (ThorProfile.LocalPlay) return;
 		string text = androidAppToken;
 		string text2 = androidAppSecret;
 		string text3 = gcmProjectNumber;
@@ -44,6 +45,7 @@ public class KFFUpsightManager : MonoBehaviour
 
 	private void OnApplicationPause(bool pauseStatus)
 	{
+		if (ThorProfile.LocalPlay) return;
 		if (!pauseStatus)
 		{
 			Upsight.requestAppOpen();

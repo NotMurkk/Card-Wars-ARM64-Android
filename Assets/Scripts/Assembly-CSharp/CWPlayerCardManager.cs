@@ -27,6 +27,7 @@ public class CWPlayerCardManager : MonoBehaviour
 
 	private bool ShouldDisableInput(GameObject selection)
 	{
+		if (selection && UICamera.MovedToSecondary != null && UICamera.MovedToSecondary(selection)) return true;
 		if (UICamera.useInputEnabler)
 		{
 			if (selection == null)

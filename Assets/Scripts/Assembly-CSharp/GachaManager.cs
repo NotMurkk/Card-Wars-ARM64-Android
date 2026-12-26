@@ -32,7 +32,7 @@ public class GachaManager : ILoadable
 
 		public string Pick()
 		{
-			int rnum = UnityEngine.Random.Range(1, totalWeight);
+			int rnum = UnityEngine.Random.Range(0, totalWeight) + 1;
 			GachaWeightPair gachaWeightPair = weights.Find((GachaWeightPair p) => rnum <= p.weight);
 			if (gachaWeightPair == null)
 			{
@@ -274,6 +274,15 @@ public class GachaManager : ILoadable
 			{
 				gachaWeightTable.Add(item.Key, num);
 			}
+		}
+		// Keep normal odds and event bonuses. A missing or zero-weight playable
+		// card receives the smallest positive weight, even outside its season.
+		if (!forPremiumChest && ThorProfile.LocalPlay)
+		{
+			var available = new HashSet<string>(StringComparer.Ordinal);
+			foreach (var entry in gachaWeightTable.weights) available.Add(entry.name);
+			foreach (var form in CardDataManager.Instance.GetCards())
+				if (available.Add(form.ID)) gachaWeightTable.Add(form.ID, 1);
 		}
 		if (forPremiumChest)
 		{

@@ -197,15 +197,47 @@ public class DungeonScreenController : MonoBehaviour
 			SelectedStage.SetHighlighted(true);
 			StartButtonEnabled = true;
 			HeartAnimation heartAnimation = StartButton.GetComponent(typeof(HeartAnimation)) as HeartAnimation;
-			heartAnimation.SetHeartCount(widgetStage.Stage.HeartCost);
+			if (ThorProfile.LocalPlay)
+			{
+				// Use the original plain NGUI button with the Play caption centered.
+				if (heartAnimation != null && heartAnimation.heartCountLabel != null)
+					heartAnimation.heartCountLabel.text = string.Empty;
+				Transform root = StartButton.transform.Find("BattleButtonRoot");
+				Transform bg = root != null ? root.Find("Battle") : null;
+				Transform label = root != null ? root.Find("StaminaLabel") : null;
+				if (bg != null && label != null)
+				{
+					UISprite sprite = bg.GetComponent<UISprite>();
+					UILabel caption = label.GetComponent<UILabel>();
+					if (sprite != null && caption != null && sprite.atlas != null &&
+						sprite.atlas.GetSprite("uiButtonGreen") != null)
+					{
+						sprite.spriteName = "uiButtonGreen";
+						sprite.type = UISprite.Type.Sliced;
+						caption.pivot = UIWidget.Pivot.Center;
+						label.localPosition = new Vector3(bg.localPosition.x, bg.localPosition.y, label.localPosition.z);
+					}
+				}
+			}
+			else
+			{
+				heartAnimation.SetHeartCount(widgetStage.Stage.HeartCost);
+			}
 			UpdateLabels();
 		}
 	}
 
 	public void OnStagePlay()
 	{
-		if (ValidateQuestStart(SelectedStage))
+		if (StartButtonEnabled && ValidateQuestStart(SelectedStage))
 		{
+			if (ThorProfile.LocalPlay)
+			{
+				// A zero-heart tween never calls OnStageStart. Launch once directly.
+				StartButtonEnabled = false;
+				OnStageStart();
+				return;
+			}
 			HeartAnimation heartAnimation = StartButton.GetComponent(typeof(HeartAnimation)) as HeartAnimation;
 			heartAnimation.StartAnimation();
 		}
@@ -258,6 +290,7 @@ public class DungeonScreenController : MonoBehaviour
 
 	public void OnYesUseGems()
 	{
+		if (ThorProfile.LocalPlay) return;
 		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
 		instance.Gems--;
 		instance.Stamina = instance.Stamina_Max;
@@ -266,9 +299,10 @@ public class DungeonScreenController : MonoBehaviour
 
 	public bool ValidateQuestStart(DungeonStageItem widgetStage)
 	{
+		if (widgetStage == null || widgetStage.StageUnavailable) return false;
 		PlayerInfoScript instance = PlayerInfoScript.GetInstance();
 		Deck selectedDeckCopy = instance.GetSelectedDeckCopy();
-		if (instance.Stamina < widgetStage.Stage.HeartCost)
+		if (!ThorProfile.LocalPlay && instance.Stamina < widgetStage.Stage.HeartCost)
 		{
 			if (null != NotEnoughStaminaTween)
 			{

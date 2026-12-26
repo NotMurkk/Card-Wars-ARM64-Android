@@ -70,7 +70,7 @@ public class CWQuestMapFlyGem : MonoBehaviour
 		yield return new WaitForSeconds(2f);
 		SLOTGameSingleton<SLOTAudioManager>.GetInstance().PlayOneShot(gemEarnedSound);
 		UILabel earningTarget = null;
-		if (playerStats != null)
+		if (playerStats != null && (earningType != EarningType.HEART || !ThorProfile.LocalPlay))
 		{
 			earningTarget = ((earningType != 0) ? playerStats.staminaMaxLabel : playerStats.gemLabel);
 			int currentCount = int.Parse(earningTarget.text);

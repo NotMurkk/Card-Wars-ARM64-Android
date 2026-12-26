@@ -257,6 +257,13 @@ public class SessionManager : MonoBehaviour
 
 	public void SaveToServer(string gameData, OnSaveDelegate callback = null)
 	{
+		// PlayerInfoScript.Save has already persisted this snapshot synchronously
+		// through SetGameStateJson. Never replay a queued, potentially stale snapshot.
+		if (ThorProfile.LocalPlay)
+		{
+			callback?.Invoke(false); // No server acknowledgement in local mode.
+			return;
+		}
 		if (session != null && session.TheGame != null)
 		{
 			if (callback == null)
@@ -325,6 +332,7 @@ public class SessionManager : MonoBehaviour
 
 	public void AttemptConnection(OnReadyDelegate callback)
 	{
+		if (ThorProfile.LocalPlay) return;
 		if (session != null && session.TheGame != null && callback != null)
 		{
 			attemptConnectionCallback = callback;
@@ -485,6 +493,12 @@ public class SessionManager : MonoBehaviour
 
 	private void StartCheckSaveConflict()
 	{
+		if (ThorProfile.LocalPlay)
+		{
+			LocalRemoteSaveGameConflict = false;
+			FinishedCheckSaveConflict();
+			return;
+		}
 		checkSaveConflictFinished = false;
 		PlayerInfoScript.ValidateAndFixLocalSave();
 		CheckFromServer();
@@ -520,8 +534,17 @@ public class SessionManager : MonoBehaviour
 		if (State == States.LOGGING_IN && IsLoggedIn())
 		{
 			PlayerID = session.ThePlayer.playerId;
-			State = States.VALIDATE_PATCH;
-			session.ValidateLastPatch();
+			if (ThorProfile.LocalPlay)
+			{
+				// The installed build owns the content. Enter the ordinary data loader
+				// without contacting a version service or downloading a manifest.
+				State = States.PATCHING;
+			}
+			else
+			{
+				State = States.VALIDATE_PATCH;
+				session.ValidateLastPatch();
+			}
 		}
 		if (State == States.VALIDATE_PATCH && !session.ValidatingLastPatch)
 		{
@@ -571,7 +594,7 @@ public class SessionManager : MonoBehaviour
 		{
 			PlayerInfoScript.ValidateAndFixLocalSave();
 			State = States.LOADING;
-			if (!GetInstance().LocalRemoteSaveGameConflict)
+			if (!ThorProfile.LocalPlay && !GetInstance().LocalRemoteSaveGameConflict)
 			{
 				LoadFromServer();
 			}
@@ -632,6 +655,7 @@ public class SessionManager : MonoBehaviour
 
 	public void OnApplicationPause(bool paused)
 	{
+		if (ThorProfile.LocalPlay) return;
 		TFUtils.DebugLog("Application pausing" + paused);
 		if (!paused && session != null)
 		{

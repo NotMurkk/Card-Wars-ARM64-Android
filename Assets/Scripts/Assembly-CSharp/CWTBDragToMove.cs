@@ -242,17 +242,132 @@ public class CWTBDragToMove : MonoBehaviour
 		{
 			RestoreCardRoot();
 		}
+		int num = GetActiveLane(gesturePos);
+		if (num < 0 && tapScript.card.Form.Type == CardType.Spell && IsAboveCardTray(gesturePos.y))
+		{
+			num = 0;
+		}
+		FinishDrop(num);
+	}
+
+	private CardItem thorSelection;
+	private bool thorPreview;
+
+	private bool ThorCanSelect()
+	{
+		if (!isActiveAndEnabled || Dragging || cardRootDragging || !tapScript || !tapScript.isActiveAndEnabled ||
+			tapScript.card == null || tapScript.card.Form == null || !handCtlr || !handCtlr.isActiveAndEnabled ||
+			!panelMgrBattle || !panelMgrBattle.battleLaneColController || !RaycastCamera || !originalPos ||
+			GameInstance == null || !GameInstance.IsSetUp || !handCtlr.CanPlay()) return false;
+		var battle = BattleManagerScript.GetInstance();
+		if (!battle || battle.BattlePaused || (handCtlr.replaceWindow && handCtlr.replaceWindow.activeInHierarchy))
+			return false;
+
+		// The first-turn tutorial specifically enables the hand while blocking other input.
+		// Mirror CWPlayerCardManager.ShouldDisableInput without rejecting that tutorial.
+		var gate = GetComponent<UIInputEnabler>();
+		if (UICamera.useInputEnabler && (!gate || !gate.inputEnabled)) return false;
+		var box = GetComponent<Collider>();
+		if (!box || !box.enabled) return false;
+		int slot = System.Array.IndexOf(handCtlr.playerHands, gameObject);
+		var hand = GameInstance.GetHand(PlayerType.User);
+		if (slot < 0 || hand == null || slot >= hand.Count || hand[slot] != tapScript.card) return false;
+		foreach (var obj in handCtlr.playerHands)
+		{
+			if (!obj || !obj.activeInHierarchy) continue;
+			var tap = obj.GetComponent<CWTBTapToBringForward>();
+			var drag = obj.GetComponent<CWTBDragToMove>();
+			if ((tap && tap.zoomed) || (drag && (drag.Dragging || drag.cardRootDragging))) return false;
+		}
+
+		// Spell, floop, building and ability descriptions use CardTrayBlocker on the
+		// same finger-gesture layer. Overlapping hand cards are still selectable.
+		var point = RaycastCamera.WorldToScreenPoint(box.bounds.center);
+		var ray = RaycastCamera.ScreenPointToRay(point);
+		RaycastHit hit;
+		if (Physics.Raycast(ray, out hit, RaycastCamera.farClipPlane, 1 << gameObject.layer)
+			&& hit.collider.name == "CardTrayBlocker") return false;
+		var q = transform.parent;
+		while (q && q.name != "Q") q = q.parent;
+		return !ThorPanelOpen(q, "Q_2_YesNo") && !ThorPanelOpen(q, "Q_10_YesNoAbility") &&
+			!ThorPanelOpen(q, "Q_12_SurrenderPopUp");
+	}
+
+	private static bool ThorPanelOpen(Transform parent, string name)
+	{
+		var child = parent ? parent.Find(name) : null;
+		return child && child.gameObject.activeInHierarchy;
+	}
+
+	public bool ThorSelect()
+	{
+		if (!ThorCanSelect()) return false;
+		if (thorSelection != tapScript.card) ThorClearPreview();
+		thorSelection = tapScript.card;
+		if (!tapScript.selected) tapScript.Select();
+		return true;
+	}
+
+	private bool ThorCanTarget(int lane)
+	{
+		return lane >= 0 && lane < 4 && ThorCanSelect() && thorSelection == tapScript.card &&
+			tapScript.selected && lane < handCtlr.laneColliders.Length && handCtlr.laneColliders[lane];
+	}
+
+	private void ThorClearPreview()
+	{
+		if (!thorPreview) return;
+		thorPreview = false;
+		prevLane = -1;
+		if (!handCtlr || handCtlr.laneColliders == null) return;
+		foreach (var box in handCtlr.laneColliders)
+		{
+			if (!box) continue;
+			iTween.Stop(box.gameObject);
+			var renderer = box.GetComponent<Renderer>();
+			if (renderer) renderer.material.color = Color.clear;
+		}
+	}
+
+	public void ThorHighlight(int lane)
+	{
+		if (!ThorCanTarget(lane))
+		{
+			ThorClearPreview();
+			return;
+		}
+		if (!thorPreview) prevLane = -1;
+		thorPreview = true;
+		SetActiveLaneColor(lane);
+	}
+
+	public bool ThorDrop(int lane)
+	{
+		if (!ThorCanTarget(lane))
+		{
+			ThorClearPreview();
+			return false;
+		}
+		// Route the chosen lane through the same setup, legality, tutorial feedback,
+		// replacement, spell and cleanup logic used by ordinary finger input.
+		BeginDrag(RaycastCamera.WorldToScreenPoint(transform.position));
+		dragMode = false;
+		thorPreview = false;
+		prevLane = -1;
+		bool played = FinishDrop(lane);
+		if (played) thorSelection = null;
+		return played;
+	}
+
+	private bool FinishDrop(int num)
+	{
+		bool played = false;
 		BoxCollider[] laneColliders = handCtlr.laneColliders;
 		foreach (BoxCollider boxCollider in laneColliders)
 		{
 			iTween.Stop(boxCollider.gameObject);
 		}
 		Transform transform = base.transform;
-		int num = GetActiveLane(gesturePos);
-		if (num < 0 && tapScript.card.Form.Type == CardType.Spell && IsAboveCardTray(gesturePos.y))
-		{
-			num = 0;
-		}
 		if (num == -1)
 		{
 			transform.position = originalPos.position;
@@ -264,6 +379,7 @@ public class CWTBDragToMove : MonoBehaviour
 		{
 			handCtlr.lane = num;
 			handCtlr.PlayCard(num, tapScript.card);
+			played = true;
 			if (tapScript.card.Form.Type != CardType.Spell)
 			{
 				UITexture[] componentsInChildren = base.gameObject.GetComponentsInChildren<UITexture>();
@@ -301,6 +417,7 @@ public class CWTBDragToMove : MonoBehaviour
 		handCtlr.ResetLaneColor();
 		PanelManagerBattle.GetInstance().battleLaneColController.P1CollidersOn();
 		SLOTGameSingleton<SLOTAudioManager>.GetInstance().PlaySound(GetComponent<AudioSource>(), handCtlr.cardPlaceSounds[KFFRandom.GetRandomIndex(handCtlr.cardPlaceSounds.Length)]);
+		return played;
 	}
 
 	public void DragMode(Vector2 gesturePos, FingerGestures.Finger finger)
@@ -488,6 +605,32 @@ public class CWTBDragToMove : MonoBehaviour
 		handCtlr.SpawnHighlightFX(invalidFxName, target);
 	}
 
+	// Drag release tolerates overshooting the board. A deliberate tap must land
+	// on the player's actual landscape, on both touch down and release.
+	internal int ThorLaneAt(Vector2 point)
+	{
+		if (!GameCamera || !handCtlr || handCtlr.laneColliders == null) return -1;
+		Ray ray = GameCamera.ScreenPointToRay(point);
+		Plane table = new Plane(Vector3.up, Vector3.zero);
+		float distance;
+		if (!table.Raycast(ray, out distance)) return -1;
+		Vector3 hit = ray.GetPoint(distance);
+		for (int i = 0; i < handCtlr.laneColliders.Length && i < 4; i++)
+		{
+			var box = handCtlr.laneColliders[i];
+			if (!box || !box.gameObject.activeInHierarchy) continue;
+			// These colliders are rotated onto the table. The renderer and
+			// checkReleasePoint use world X/Z, not the box's local X/Z.
+			bool enabledBefore = box.enabled;
+			box.enabled = true;
+			Bounds bounds = box.bounds;
+			box.enabled = enabledBefore;
+			if (hit.x >= bounds.min.x && hit.x <= bounds.max.x &&
+				hit.z >= bounds.min.z && hit.z <= bounds.max.z) return i;
+		}
+		return -1;
+	}
+
 	private int GetActiveLane(Vector2 gesturePos)
 	{
 		int result = -1;
@@ -553,6 +696,8 @@ public class CWTBDragToMove : MonoBehaviour
 
 	private void OnDisable()
 	{
+		ThorClearPreview();
+		thorSelection = null;
 		if (Dragging)
 		{
 			Dragging = false;

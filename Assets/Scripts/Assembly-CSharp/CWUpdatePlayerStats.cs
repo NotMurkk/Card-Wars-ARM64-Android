@@ -47,6 +47,15 @@ public class CWUpdatePlayerStats : MonoBehaviour
 
 	private float maxSTM;
 
+	// Presentation only. Quest rewards and the persisted stamina cap remain intact.
+	internal static void ShowFullStamina(UILabel current, UILabel maximum, UIFilledSprite bar, UILabel timer)
+	{
+		if (current != null) current.text = maximum != null ? "5" : "5/5";
+		if (maximum != null) maximum.text = "5";
+		if (bar != null) bar.fillAmount = 1f;
+		if (timer != null) timer.text = KFFLocalization.Get("!!G_STAMINA_FULL");
+	}
+
 	private void Awake()
 	{
 		g_updatePlayerStats = this;
@@ -65,17 +74,22 @@ public class CWUpdatePlayerStats : MonoBehaviour
 		gflags = GlobalFlags.Instance;
 		if (gflags.ReturnToMainMenu && gflags.Cleared)
 		{
-			staminaMaxLabel.text = gflags.lastStaminaMax.ToString();
+			if (!ThorProfile.LocalPlay)
+			{
+				staminaMaxLabel.text = gflags.lastStaminaMax.ToString();
+				staminaLabel.text = gflags.lastStamina.ToString();
+			}
 			gemLabel.text = gflags.lastGem.ToString();
-			staminaLabel.text = gflags.lastStamina.ToString();
 			inventoryLabel.text = pInfo.DeckManager.GetSortedInventory().Count + "/" + pInfo.MaxInventory;
 			NumTrophies.text = pInfo.TotalTrophies.ToString();
 			holdUpdateFlag = true;
 		}
+		if (ThorProfile.LocalPlay) ShowFullStamina(staminaLabel, staminaMaxLabel, staminaBar, staminaTimer);
 	}
 
 	public int GetStaminaCountdown()
 	{
+		if (ThorProfile.LocalPlay) return 0;
 		pInfo = PlayerInfoScript.GetInstance();
 		if ((bool)pInfo && pInfo.Stamina < pInfo.Stamina_Max && (bool)StaminaTimerController.GetInstance())
 		{
@@ -101,6 +115,15 @@ public class CWUpdatePlayerStats : MonoBehaviour
 		{
 			pInfo = PlayerInfoScript.GetInstance();
 		}
+		if (ThorProfile.LocalPlay)
+			ShowFullStamina(staminaLabel, staminaMaxLabel, staminaBar, staminaTimer);
+		else
+			UpdateStamina();
+		UpdateOtherStats();
+	}
+
+	private void UpdateStamina()
+	{
 		maxSTM = pInfo.Stamina_Max;
 		currentSTM = pInfo.Stamina;
 		if (prevSTM != currentSTM)
@@ -134,6 +157,10 @@ public class CWUpdatePlayerStats : MonoBehaviour
 		{
 			staminaTimer.text = KFFLocalization.Get("!!G_STAMINA_FULL");
 		}
+	}
+
+	private void UpdateOtherStats()
+	{
 		try
 		{
 			Deck currentDeck = GetCurrentDeck();

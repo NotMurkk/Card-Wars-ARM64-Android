@@ -1527,7 +1527,6 @@ public class PlayerInfoScript : MonoBehaviour
 		}
 		SessionManager instance = SessionManager.GetInstance();
 		instance.OnReadyCallback = null;
-		TFUtils.WarnLog("Login: SocialID= " + text + ", PlayerName= " + PlayerName);
 		instance.Login(false, text, PlayerName);
 	}
 

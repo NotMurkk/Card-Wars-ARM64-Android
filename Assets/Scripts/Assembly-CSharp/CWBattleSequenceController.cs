@@ -111,6 +111,8 @@ public class CWBattleSequenceController : MonoBehaviour
 
 	private bool _keyPressed;
 
+	public bool ThorTimingInput { get; set; }
+
 	public string result;
 
 	public bool forceMiss;
@@ -321,6 +323,7 @@ public class CWBattleSequenceController : MonoBehaviour
 		}
 		else
 		{
+			ThorTimingInput = false;
 			animateFlag = true;
 			SLOTGameSingleton<SLOTAudioManager>.GetInstance().PlaySound(GetComponent<AudioSource>());
 			Time.timeScale = 0f;
@@ -337,7 +340,7 @@ public class CWBattleSequenceController : MonoBehaviour
 	{
 		while (!_keyPressed)
 		{
-			if (Input.GetMouseButtonDown(0))
+			if (Input.GetMouseButtonDown(0) || ThorTimingInput)
 			{
 				yield return StartCoroutine(StopRing());
 				break;
@@ -499,6 +502,7 @@ public class CWBattleSequenceController : MonoBehaviour
 	{
 		Time.timeScale = 1f;
 		_keyPressed = true;
+		ThorTimingInput = false;
 		if (timeOutFlag)
 		{
 			result = "Miss";

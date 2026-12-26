@@ -792,6 +792,53 @@ public class UICamera : MonoBehaviour
 		}
 	}
 
+	// Replay a lower-screen button through the same NGUI press and release machinery.
+	public static System.Func<GameObject,bool> MovedToSecondary;
+	public static void PressSecondary(Collider target, Vector2 pos)
+	{
+		if (target == null || !target.enabled || mLockInputCount > 0) return;
+		var prior = current;
+		var cam = currentCamera;
+		var touch = currentTouch;
+		var hovered = hoveredObject;
+		var id = currentTouchID;
+		var hit = lastHit;
+		var location = lastTouchPosition;
+		try
+		{
+			if (!Raycast(pos,out lastHit) || lastHit.collider != target) return;
+			current = FindCameraForLayer(target.gameObject.layer);
+			if (!current) return;
+			currentTouchID = 80;
+			hoveredObject = target.gameObject;
+			lastTouchPosition = pos;
+			currentTouch = new MouseOrTouch { pos=pos, current=hoveredObject, pressedCam=currentCamera };
+			// Deselecting a prior widget clears UICamera.current during OnPress.
+			// Always release through the camera which accepted this touch.
+			var receiver = current;
+			var receiverCamera = currentCamera;
+			var pressedHit = lastHit;
+			receiver.ProcessTouch(true,false);
+			if (receiver && currentTouch != null)
+			{
+				current = receiver;
+				currentCamera = receiverCamera;
+				lastHit = pressedHit;
+				receiver.ProcessTouch(false,true);
+			}
+		}
+		finally
+		{
+			current = prior;
+			currentCamera = cam;
+			currentTouch = touch;
+			hoveredObject = hovered;
+			currentTouchID = id;
+			lastHit = hit;
+			lastTouchPosition = location;
+		}
+	}
+
 	public void ProcessTouches()
 	{
 		for (int i = 0; i < Input.touchCount; i++)
@@ -812,6 +859,8 @@ public class UICamera : MonoBehaviour
 			}
 			currentTouch.pos = touch.position;
 			hoveredObject = ((!Raycast(currentTouch.pos, out lastHit)) ? fallThrough : lastHit.collider.gameObject);
+			if (hoveredObject && MovedToSecondary!=null && MovedToSecondary(hoveredObject))
+				hoveredObject=null;
 			if (hoveredObject == null)
 			{
 				hoveredObject = genericEventHandler;
@@ -845,6 +894,7 @@ public class UICamera : MonoBehaviour
 
 	public void ProcessOthers()
 	{
+		if (MovedToSecondary!=null && !(mSel && mSel.GetComponent<UIInput>())) return;
 		currentTouchID = -100;
 		currentTouch = mController;
 		inputHasFocus = mSel != null && mSel.GetComponent<UIInput>() != null;

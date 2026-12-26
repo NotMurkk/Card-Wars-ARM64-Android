@@ -520,6 +520,9 @@ public class UIPanel : MonoBehaviour
 		}
 	}
 
+	// Secondary display draws the same UIWidget geometry in the second render pass.
+	public static System.Func<UIWidget,bool> OnSecondaryDisplay;
+
 	private void Fill(Material mat)
 	{
 		int num = -100;
@@ -537,6 +540,11 @@ public class UIPanel : MonoBehaviour
 				if (!(uIWidget.panel == this))
 				{
 					mWidgets.RemoveAt(num2);
+					continue;
+				}
+				if (OnSecondaryDisplay != null && OnSecondaryDisplay(uIWidget))
+				{
+					num2++;
 					continue;
 				}
 				int depth = uIWidget.depth;

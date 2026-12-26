@@ -68,18 +68,25 @@ public class CWBattleEndPlayerStats : MonoBehaviour
 
 	private void Initialize()
 	{
-		int stamina_Max = pInfo.Stamina_Max;
-		int stamina = pInfo.Stamina;
-		staminaBar.fillAmount = stamina / stamina_Max;
-		staminaLabel.text = stamina + "/" + pInfo.Stamina_Max;
-		if (pInfo.Stamina < pInfo.Stamina_Max)
+		if (ThorProfile.LocalPlay)
 		{
-			TimeSpan timeSpanRemaining = StaminaTimerController.GetInstance().GetTimeSpanRemaining();
-			staminaTimer.text = string.Format("{0:d}:{1:d2}", timeSpanRemaining.Minutes, timeSpanRemaining.Seconds);
+			CWUpdatePlayerStats.ShowFullStamina(staminaLabel, null, staminaBar, staminaTimer);
 		}
 		else
 		{
-			staminaTimer.text = KFFLocalization.Get("!!G_STAMINA_FULL");
+			int stamina_Max = pInfo.Stamina_Max;
+			int stamina = pInfo.Stamina;
+			staminaBar.fillAmount = stamina / stamina_Max;
+			staminaLabel.text = stamina + "/" + pInfo.Stamina_Max;
+			if (pInfo.Stamina < pInfo.Stamina_Max)
+			{
+				TimeSpan timeSpanRemaining = StaminaTimerController.GetInstance().GetTimeSpanRemaining();
+				staminaTimer.text = string.Format("{0:d}:{1:d2}", timeSpanRemaining.Minutes, timeSpanRemaining.Seconds);
+			}
+			else
+			{
+				staminaTimer.text = KFFLocalization.Get("!!G_STAMINA_FULL");
+			}
 		}
 		try
 		{

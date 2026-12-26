@@ -164,6 +164,13 @@ public class AuthScreenController : MonoBehaviour
 	{
 		PlayerPrefs.SetInt("PlayerAge", playerAge);
 
+        if (ThorProfile.LocalPlay)
+        {
+            ClearAuthEvents();
+            Invoke(nameof(StartGameLoginFlow), 0.5f);
+            return;
+        }
+
 		if (PlayerInfoScript.GetInstance().IsUnderage)
 		{
 			PlayerPrefs.DeleteKey("SocialLogin");
@@ -324,7 +331,12 @@ public class AuthScreenController : MonoBehaviour
 		{
 			OnAgeGateDone(100);
 		}
-		else if (PlayerPrefs.HasKey("RetrySocialLogin"))
+		else if (ThorProfile.LocalPlay)
+        {
+            ClearAuthEvents();
+            StartGameLoginFlow();
+        }
+        else if (PlayerPrefs.HasKey("RetrySocialLogin"))
 		{
 			SocialLogin();
 		}

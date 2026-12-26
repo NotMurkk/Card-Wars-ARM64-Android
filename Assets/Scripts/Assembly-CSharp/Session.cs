@@ -51,6 +51,7 @@ public class Session : IDisposable
 		{
 			TFUtils.DebugLog("Starting to User login");
 			_finishedLogin = false;
+			if (ThorProfile.LocalPlay) return;
 			Player.LoadFromNetwork("userLogin", session, doFacebookAuth, fbAccessToken);
 		}
 
@@ -70,19 +71,21 @@ public class Session : IDisposable
 				_finishedLogin = true;
 				return;
 			}
+			if (ThorProfile.LocalPlay)
+			{
+				// Use the existing guest save. No account request or authenticated session.
+				session.Server.SetLoggedOut();
+				session.ThePlayer = Player.LoadFromFilesystem();
+				session.TheGame.SetPlayer(session.ThePlayer);
+				session.ThePlayer.SaveLocally();
+				session.WebFileServer.SetPlayerInfo(session.ThePlayer);
+				return;
+			}
 			Dictionary<string, object> dictionary = (Dictionary<string, object>)session.CheckAsyncRequest("userLogin");
 			if (dictionary == null)
 			{
 				return;
 			}
-            foreach (var kvp in dictionary)
-            {
-                string key = kvp.Key;
-                object value = kvp.Value;
-
-                // Now you can use 'key' and 'value' as needed
-                UnityEngine.Debug.Log("Key: "+key + "Value: "+value);
-            }
 			bool NetworkError = session.Server.IsNetworkError(dictionary);
 			bool UsernameExists = PlayerPrefs.GetString("user") == "";
             //if (dictionary.ContainsKey("success"))
@@ -313,7 +316,7 @@ public class Session : IDisposable
 				}
 				else
 				{
-					TFUtils.DebugLog("Server returned invalid gamedata: " + tFWebFileResponse.Data, "session");
+					TFUtils.DebugLog("Server returned invalid gamedata", "session");
 				}
 				break;
 			}
@@ -383,7 +386,6 @@ public class Session : IDisposable
 				TFUtils.DebugLog("Server returned success (" + key + "). Loading from network response", "session");
 				if (game != null)
 				{
-					TFUtils.DebugLog("Return = " + tFWebFileResponse.Data, "session");
 					switch (key)
 					{
 					case "getUserInfo":
@@ -468,6 +470,7 @@ public class Session : IDisposable
 
 	public void GetServerTime()
 	{
+		if (ThorProfile.LocalPlay) return;
 		TFServer.JsonResponseHandler handler = delegate(Dictionary<string, object> data, HttpStatusCode status)
 		{
 			if (status == HttpStatusCode.OK)
@@ -513,7 +516,6 @@ public class Session : IDisposable
 
 	public void onExternalMessage(string msg)
 	{
-		TFUtils.DebugLog("decoding message: " + msg, "session");
 		Dictionary<string, object> dictionary = (Dictionary<string, object>)Json.Deserialize(msg);
 		string text = dictionary["requestId"] as string;
 		if (externalRequests.ContainsKey(text))
@@ -610,12 +612,11 @@ public class Session : IDisposable
 
 	public void AddAsyncResponse(string key, object val)
 	{
-		UnityEngine.Debug.Log("Adding Key: '" + key + "'");
 		lock (asyncRequests)
 		{
 			if (asyncRequests.ContainsKey(key))
 			{
-				TFUtils.DebugLog("Warning: got second async response for " + key + "; Existing value was: " + asyncRequests[key]);
+				TFUtils.DebugLog("Warning: got a duplicate async response.");
 			}
 			asyncRequests[key] = val;
 		}
@@ -678,7 +679,12 @@ public class Session : IDisposable
 	private void OnInit()
 	{
 		_validationThread = null;
-		_finishedPatching = false;
+		_finishedPatching = ThorProfile.LocalPlay;
+		if (ThorProfile.LocalPlay)
+		{
+			LocalManifestVersion = Application.version;
+			messageListLoaded = true;
+		}
 	}
 
 	private void OnDispose()
@@ -706,6 +712,7 @@ public class Session : IDisposable
 
 	public void ValidateLastPatch()
 	{
+		if (ThorProfile.LocalPlay) return;
 		lock (_validationLock)
 		{
 			if (_validationThread != null)
@@ -728,6 +735,7 @@ public class Session : IDisposable
 
 	public bool UpdatePatching()
 	{
+		if (ThorProfile.LocalPlay) return false;
 		if (contentPatcher != null || ValidatingLastPatch)
 		{
 			return contentPatcher != null;
@@ -765,6 +773,7 @@ public class Session : IDisposable
 
 	public void StartPatch()
 	{
+		if (ThorProfile.LocalPlay) return;
 		TFUtils.DebugLog("Starting to Patch content");
 		_finishedPatching = false;
 		UpdatePatching();
